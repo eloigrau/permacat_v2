@@ -1,0 +1,288 @@
+{% extends 'compta/base_compta.html' %}
+
+{% block title %}Budget - {{ budget.titre }} | {% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1>Opérations globales — {{ annee_selectionnee }}</h1>
+
+        <!-- Sélecteur d'année -->
+        <div>
+            {% for an in annees_disponibles %}
+                <a href="{% url 'compta:operations_globales_annee' an %}"
+                   class="btn {% if an == annee_selectionnee %}btn-primary{% else %}btn-outline-primary{% endif %} btn-sm">
+                    {{ an }}
+                </a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Cartes de synthèse globale -->
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="card border-success">
+                <div class="card-body">
+                    <h5 class="card-title text-success">Total Recettes</h5>
+                    <p class="card-text fs-4">{{ totaux.total_recettes|default:0|floatformat:2 }} €</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-danger">
+                <div class="card-body">
+                    <h5 class="card-title text-danger">Total Dépenses</h5>
+                    <p class="card-text fs-4">{{ totaux.total_depenses|default:0|floatformat:2 }} €</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-dark">
+                <div class="card-body">
+                    <h5 class="card-title">Solde Global {{ annee_selectionnee }}</h5>
+                    <p class="card-text fs-4 fw-bold">{{ totaux.total_global|default:0|floatformat:2 }} €</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% comment %}
+    <!-- Récapitulatif par cercle -->
+    <h3>Synthèse par cercle</h3>
+    <table class="table table-sm table-bordered mb-5">
+        <thead class="table-light">
+            <tr>
+                <th>Cercle</th>
+                <th class="text-end">Recettes</th>
+                <th class="text-end">Dépenses</th>
+                <th class="text-end">Solde</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in totaux_par_cercle %}
+            <tr>
+                <td>{{ item.budget__titre|default:"Sans cercle" }}</td>
+                <td class="text-end text-success">{{ item.recettes|default:0|floatformat:2 }} €</td>
+                <td class="text-end text-danger">{{ item.depenses|default:0|floatformat:2 }} €</td>
+                <td class="text-end fw-bold">{{ item.solde|default:0|floatformat:2 }} €</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center">Aucune donnée pour cette année.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endcomment %}
+
+    <!-- Récapitulatif par cercle -->
+    <h3>Synthèse par BudgetCercle</h3>
+    <table class="table table-sm table-bordered mb-5">
+        <thead class="table-light">
+            <tr>
+                <th>Cercle</th>
+                <th>Budget</th>
+                <th>Projets</th>
+                <th class="text-end">Recettes</th>
+                <th class="text-end">Dépenses</th>
+                <th class="text-end">Solde</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for budget in budgets_cercles %}
+            <tr>
+                <td>{{ budget.cercle }}</td>
+                <td>{{ budget.titre }}</td>
+                <td>{% for b in budget.budgetprojets.all %} <a href="{{b.get_absolute_url}}">{{b}}</a>{% if not forloop.last %}, {%endif%}{% endfor%}</td>
+                <td class="text-end text-success">{{ budget.total_recettes|default:0|floatformat:2 }} €</td>
+                <td class="text-end text-danger">{{ budget.total_depenses|default:0|floatformat:2 }} €</td>
+                <td class="text-end fw-bold">{{ budget.solde|default:0|floatformat:2 }} €</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center">Aucune donnée pour cette année.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <!-- Liste complète des opérations -->
+    <h3>Détail des opérations ({{ operations.count }})</h3>
+    <table class="table table-striped table-hover">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Cercle</th>
+                <th>Libellé</th>
+                <th class="text-end">Montant</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for op in operations %}
+            <tr>
+                <td>{{ op.date|date:"d/m/Y" }}</td>
+                <td><span class="badge bg-secondary">{{ op.budget }}</span></td>
+                <td>{{ op.libelle }}</td> <!-- À adapter selon le nom de ton champ description/libellé -->
+                <td class="text-end {% if op.montant >= 0 %}text-success{% else %}text-danger{% endif %}">
+                    {{ op.montant|floatformat:2 }} €
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="4" class="text-center">Aucune opération enregistrée en {{ annee_selectionnee }}.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+
+    <!-- Liste complète des opérations -->
+    <h3>Détail des factures émises ({{ factures_emises.count }}) : {{ factures_emises_total }}</h3>
+   <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>Titre</th>
+                    <th>Projet</th>
+                    <th>Statut</th>
+                    <th class="text-center">Montant</th>
+                    <th class="text-end">Edit</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in factures_emises %}
+                <tr>
+                    <td class="text-muted">{{ t.date_echeance|date:"d/m/Y" }}</td>
+                    <td style="width:30%"><strong><a href="{{t.get_absolute_url}}">{{ t.number }} - {{ t.client.name }} </a></strong></td>
+                    <td>
+                        <span class="badge bg-info "><a href="{{t.get_absolute_url}}"> {{ t.projet }}</a></span>
+                    </td>
+                    <td>
+                        <span class="badge bg-info "> {{ t.get_status_display }}</span>
+                    </td>
+                    <td class="textcenter fw-bold text-success">
+                        +{{ t.total_ttc|floatformat:2 }} €
+                    </td>
+                    <td class="text-end ">
+                        <a class="btn btn-warning btn-sm" href="{{ t.get_update_url }}"><i class="fa fa-edit"></i></a>
+                    </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">Aucun facture sur ce budget.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+
+
+    <!-- Liste complète des opérations -->
+    <h3>Détail des factures reçues ({{ factures_recues.count }}) : {{ factures_recues_total }}</h3>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>Titre</th>
+                    <th>Projet</th>
+                    <th>Statut</th>
+                    <th class="text-center">Montant</th>
+                    <th class="text-end">Edit</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in factures_recues %}
+                <tr>
+                    <td class="text-muted">{{ t.date_echeance|date:"d/m/Y" }}</td>
+                    <td style="width:30%"><strong><a href="{{t.get_download_url}}">{{ t.titre }}</a></strong></td>
+                    <td>
+                        <span class="badge bg-info "><a href="{{t.projet.get_absolute_url}}"> {{ t.projet }}</a></span>
+                    </td>
+                    <td>
+                        <span class="badge bg-info "> {{ t.get_statut_display }}</span>
+                    </td>
+                    <td class="textcenter fw-bold text-danger">
+                        -{{ t.montant|floatformat:2 }} €
+                    </td>
+                    <td class="text-end ">
+                        <a class="btn btn-warning btn-sm" href="{{ t.get_update_url }}"><i class="fa fa-edit"></i></a>
+                    </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">Aucune facture reçue sur ce budget.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+
+
+    <!-- Liste complète des opérations -->
+    <h3>Defraiement ({{ defraiement.count }}) : {{ defraiements_total }}</h3>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>Titre</th>
+                    <th>Km</th>
+                    <th class="text-center">Montant</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in defraiement %}
+                <tr>
+                    <td class="text-muted">{{ t.start_time|date:"d/m/Y" }}</td>
+                    <td style="width:30%"><strong><a href="{{t.get_absolute_url}}">{{ t.titre }}</a></strong></td>
+                    <td>
+                        <span class="badge bg-info "><a href="{{t.projet.get_absolute_url}}"> {{ t.projet }}</a></span>
+                    </td>
+                    <td>
+                        <span class="badge bg-info "> {{ t.getDistanceTotale }}</span>
+                    </td>
+                    <td class="textcenter fw-bold text-danger">
+                        -{{ t.get_total_frais_km }}
+                    </td>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">Aucun defraiement.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+
+    <!-- Liste complète des opérations -->
+    <h3>Notes de frais ({{ ndf.count }}) : {{ ndf_total }}</h3>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>Titre</th>
+                    <th>Projet</th>
+                    <th class="text-center">Montant</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in ndf %}
+                <tr>
+                    <td class="text-muted">{{ t.date_note|date:"d/m/Y" }}</td>
+                    <td style="width:30%"><strong><a href="{{t.get_absolute_url}}">{{ t.titre }}</a></strong></td>
+                    <td>
+                        <span class="badge bg-info "><a href="{{t.projet.get_absolute_url}}"> {{ t.projet }}</a></span>
+                    </td>
+                    <td class="textcenter fw-bold text-danger">
+                        -{{ t.montant }}
+                    </td>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">Aucune.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+
+{% endblock %}

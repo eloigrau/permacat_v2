@@ -251,8 +251,8 @@
                     <td>
                         <span class="badge bg-info "> {{ t.get_status_display }}</span>
                     </td>
-                    <td class="textcenter fw-bold {% if t.type_transaction == 'RECETTE' %}text-success{% else %}text-danger{% endif %}">
-                        -{{ t.total_ttc|floatformat:2 }} €
+                    <td class="textcenter fw-bold text-success">
+                        +{{ t.total_ttc|floatformat:2 }} €
                     </td>
                     <td class="text-end ">
                         <a class="btn btn-warning btn-sm" href="{{ t.get_update_url }}"><i class="fa fa-edit"></i></a>

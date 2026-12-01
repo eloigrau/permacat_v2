@@ -16,7 +16,8 @@ urlpatterns = [
          login_required(views.SupprimerTransaction.as_view(), login_url='/auth/login/'), name='supprimer_transaction'),
     path('budget/ajouter/', views.ajouter_budgetProjet, name='ajouter_budgetProjet'),
     path('budget/modifier/<int:pk>/', views.BudgetProjetUpdateView.as_view(), name='modifier_budgetProjet'),
-
+path('budget/operations/global/', views.operations_globales_par_annee, name='operations_globales'),
+    path('budget/operations/global/<int:annee>/', views.operations_globales_par_annee, name='operations_globales_annee'),
     #path('compta/projet/ajouter/', views.ajouter_projet, name='ajouter_projet'),
 
     path('facturation/', views.accueil, name='facturation_accueil'),

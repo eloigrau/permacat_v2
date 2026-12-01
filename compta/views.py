@@ -1,4 +1,5 @@
 from .models import BudgetCercle, BudgetProjet, Transaction
+from defraiement.models import NoteDeFrais, Reunion
 from .forms import TransactionForm, BudgetProjetForm, TransationChangeForm, ClientForm, AssoInfoForm,\
     ProductForm
 from django.contrib.auth.decorators import login_required
@@ -12,9 +13,8 @@ from weasyprint import HTML
 from bourseLibre.utils import testIsMembreAsso, testIsMembreAsso_bool, TestMembreAssoMixin, TestBureauAssoMixin, UserPassesTestMixin
 from .models import RecuFiscal, FactureRecue
 from bourseLibre.models import Asso
-from .forms import RecuFiscalForm, FactureRecueForm, FactureRecueChangeForm
 from django.db import IntegrityError
-from .forms import FactureForm, FactureItemFormSet, FactureStatutForm, FactureChangeForm
+from .forms import RecuFiscalForm, FactureRecueForm, FactureRecueChangeForm, FactureForm, FactureItemFormSet, FactureStatutForm, FactureChangeForm
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
@@ -53,10 +53,6 @@ def detail_budget(request, budget_id):
     factures_recues = budget.get_factures_recues()
     facturesrecue_total = budget.get_total_factures_recues()
     total_factures_recues_nonpayees = budget.get_total_factures_recues_nonpayees()
-
-    factures_emises = budget.get_factures_emises()
-    facturesemises_total = budget.get_total_factures_emises()
-    total_factures_emises_nonpayees = budget.get_total_factures_emises_nonpayees()
 
     factures_emises = budget.get_factures_emises()
     facturesemises_total = budget.get_total_factures_emises()
@@ -670,3 +666,86 @@ class FactureRecueUpdateView(TestMembreAssoMixin, UpdateView):
     def form_valid(self, form):
         self.object = form.save()
         return HttpResponseRedirect(self.get_success_url())
+
+
+from datetime import date
+from django.db.models import Sum, Q, F, ExpressionWrapper, DecimalField
+from django.db.models.functions import ExtractYear
+from django.shortcuts import render
+from django.contrib.auth.decorators import login_required
+
+@login_required
+def operations_globales_par_annee(request, annee=None):
+    if not "asso_slug" in request.session:
+        return redirect("dashboard:choisirCollectif")
+
+    asso = Asso.objects.get(slug=request.session["asso_slug"])
+    if not testIsMembreAsso_bool(request, asso.slug):
+        return HttpResponseForbidden("Désolé, vous n'avez pas l'autorisation ")
+
+
+    # 1. Récupérer la liste de toutes les années ayant des opérations (ordre décroissant)
+    annees_disponibles = (
+        Transaction.objects.annotate(annee=ExtractYear('date'))
+        .values_list('annee', flat=True)
+        .distinct()
+        .order_by('-annee')
+    )
+
+    # 2. Déterminer l'année à afficher
+    if annee is None:
+        annee = annees_disponibles[0] if annees_disponibles else date.today().year
+
+    # 3. Récupérer toutes les opérations de l'année (tous cercles confondus)
+    # select_related optimise la requête SQL en chargeant le cercle en même temps
+    operations = (
+        Transaction.objects.filter(budget__projet__asso=asso, date__year=annee)
+        .select_related('budget')
+        .order_by('budget', '-date')
+    )
+
+    budgets_cercles = BudgetCercle.objects.filter(cercle__asso=asso).prefetch_related('budgetprojets').order_by('cercle')
+
+    totaux = {
+        'total_recettes': sum([t.total_recettes() for t in budgets_cercles]),
+        'total_depenses': sum([t.total_depenses() for t in budgets_cercles]),
+        'total_global': sum([t.solde() for t in budgets_cercles]),
+
+    }
+
+    factures_emises = Facture.objects.filter(asso=asso, date_echeance__year=annee).annotate(
+            total=Sum(ExpressionWrapper(
+            F('items__unit_price') * F('items__quantity'),
+            output_field=DecimalField())),
+    ).order_by('projet', 'date_echeance')
+    factures_emises_total = sum([t.total for t in factures_emises])
+
+    factures_recues = FactureRecue.objects.filter(asso=asso, date_echeance__year=annee).annotate(
+            total=Sum('montant'),
+    ).order_by('projet', 'date_echeance')
+
+    factures_recues_total = sum([t.total for t in factures_recues])
+
+    ndf = NoteDeFrais.objects.filter(asso=asso, date_note__year=annee).annotate(
+            total=Sum('montant'),
+    ).order_by('projet', 'date_note')
+    ndf_total = sum([float(t.montant) for t in ndf if t.montant])
+    defraiement = Reunion.objects.filter(asso=asso, start_time__year=annee).order_by('projet', 'start_time')
+    defraiements_total = sum([t.get_total_frais_km() for t in defraiement])
+
+    context = {
+        'annee_selectionnee': annee,
+        'annees_disponibles': annees_disponibles,
+        'operations': operations,
+        'budgets_cercles':budgets_cercles,
+        'totaux':totaux,
+        'factures_emises':factures_emises,
+        'factures_emises_total':factures_emises_total,
+        'factures_recues':factures_recues,
+        'factures_recues_total':factures_recues_total,
+        'ndf':ndf,
+        'ndf_total':ndf_total,
+        'defraiement':defraiement,
+        'defraiements_total':defraiements_total
+    }
+    return render(request, 'compta/detail_operations.html', context)

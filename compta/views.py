@@ -729,7 +729,7 @@ def operations_globales_par_annee(request, annee=None):
     ndf = NoteDeFrais.objects.filter(asso=asso, date_note__year=annee).annotate(
             total=Sum('montant'),
     ).order_by('projet', 'date_note')
-    ndf_total = sum([float(t.montant) for t in ndf if t.montant])
+    ndf_total = sum([float(t.total) for t in ndf if t.montant])
     defraiement = Reunion.objects.filter(asso=asso, start_time__year=annee).order_by('projet', 'start_time')
     defraiements_total = sum([t.get_total_frais_km() for t in defraiement])
 

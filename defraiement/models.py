@@ -281,7 +281,7 @@ class NoteDeFrais(models.Model):
     titre = models.CharField(max_length=120, blank=False, verbose_name=_("Titre de la note de frais"))
     categorie = models.IntegerField(blank=False, choices=ChoixTypeNdf.choices,
                                  default='0', verbose_name=_("Categorie de frais"))
-    montant = models.CharField(max_length=10, blank=False, verbose_name=_("Montant de la note de frais"))
+    montant = models.DecimalField(decimal_places=2, max_digits=8, blank=False, verbose_name=_("Montant de la note de frais"))
     moyen = models.IntegerField(blank=False, verbose_name=_("Moyen de paiement"), choices=ChoixMoyenPaiement.choices, )
     detail = models.TextField(null=True, blank=False)
     asso = models.ForeignKey(Asso, on_delete=models.CASCADE, null=False)

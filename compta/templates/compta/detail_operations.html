@@ -119,7 +119,7 @@
             {% for op in operations %}
             <tr>
                 <td>{{ op.date|date:"d/m/Y" }}</td>
-                <td><span class="badge bg-secondary">{{ op.budget }}</span></td>
+                <td><span class="badge bg-secondary"><a href="{{op.budget.get_absolute_url}}"> {{ op.budget }}</a></span></td>
                 <td>{{ op.libelle }}</td> <!-- À adapter selon le nom de ton champ description/libellé -->
                 <td class="text-end {% if op.montant >= 0 %}text-success{% else %}text-danger{% endif %}">
                     {{ op.montant|floatformat:2 }} €
@@ -226,6 +226,7 @@
                 <tr>
                     <th>Date</th>
                     <th>Titre</th>
+                    <th>Projet</th>
                     <th>Km</th>
                     <th class="text-center">Montant</th>
                 </tr>
@@ -239,10 +240,10 @@
                         <span class="badge {%if not t.projet %} bg-warning {%else%} bg-info {%endif%} "><a href="{{t.projet.get_absolute_url}}"> {{ t.projet }}</a></span>
                     </td>
                     <td>
-                        <span class="badge bg-info "> {{ t.getDistanceTotale }}</span>
+                        {{ t.getDistanceTotale|floatformat:2 }}
                     </td>
                     <td class="textcenter fw-bold text-danger">
-                        -{{ t.get_total_frais_km }}
+                        -{{ t.get_total_frais_km|floatformat:2 }}
                     </td>
                 {% empty %}
                 <tr>

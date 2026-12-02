@@ -10,12 +10,14 @@ Tableau de Bord - Compta {{request.session.asso_slug | getNomGroupeFromSlug}} |
 <div class="row justify-content-between align-items-center">
     <div class="col-sm-12 col-md-2 mb-3">
         <a href="{% url 'blog:index_projets' %}?asso={{request.session.asso_slug}}" class="btn btn-primary">
-            <i class="fa fa-home"></i> Voir les Projets
+            <i class="fa fa-home"></i>
         </a>
     </div>
 
     <div class="col-sm-12 col-md-8 mb-3">
         <h3>Tableau de Bord - Compta {{request.session.asso_slug | getNomGroupeFromSlug}} </h3>
+        <a class="btn btn-success" href="{% url 'compta:operations_globales' %}">
+            <i class="fa fa-eye"></i> Par année</a>
     </div>
     <div class="col-sm-12 col-md-2 mb-3">
         <a class="btn btn-success" href="{% url 'compta:ajouter_budgetProjet' %}">

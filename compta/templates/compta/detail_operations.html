@@ -82,10 +82,10 @@
         <thead class="table-light">
             <tr>
                 <th>Cercle</th>
-                <th>Budget</th>
-                <th>Projets</th>
-                <th class="text-end">Recettes</th>
-                <th class="text-end">Dépenses</th>
+                <th class="textcenter">Budget</th>
+                <th class="textcenter">Projets</th>
+                <th class="textcenter">Recettes</th>
+                <th class="textcenter">Dépenses</th>
                 <th class="text-end">Solde</th>
             </tr>
         </thead>
@@ -93,10 +93,10 @@
             {% for budget in budgets_cercles %}
             <tr>
                 <td>{{ budget.cercle }}</td>
-                <td>{{ budget.titre }}</td>
-                <td>{% for b in budget.budgetprojets.all %} <a href="{{b.get_absolute_url}}">{{b}}</a>{% if not forloop.last %}, {%endif%}{% endfor%}</td>
-                <td class="text-end text-success">{{ budget.total_recettes|default:0|floatformat:2 }} €</td>
-                <td class="text-end text-danger">{{ budget.total_depenses|default:0|floatformat:2 }} €</td>
+                <td   class="textcenter">{{ budget.titre }}</td>
+                <td style="width:30%">{% for b in budget.budgetprojets.all %} <a href="{{b.get_absolute_url}}">{{b}}</a>{% if not forloop.last %}, {%endif%}{% endfor%}</td>
+                <td class="textcenter text-success">{{ budget.total_recettes|default:0|floatformat:2 }} €</td>
+                <td class="textcenter text-danger">{{ budget.total_depenses|default:0|floatformat:2 }} €</td>
                 <td class="text-end fw-bold">{{ budget.solde|default:0|floatformat:2 }} €</td>
             </tr>
             {% empty %}
@@ -110,8 +110,8 @@
         <thead>
             <tr>
                 <th>Date</th>
-                <th>Cercle</th>
-                <th>Libellé</th>
+                <th>Projet</th>
+                <th class="textcenter">Libellé</th>
                 <th class="text-end">Montant</th>
             </tr>
         </thead>
@@ -119,8 +119,8 @@
             {% for op in operations %}
             <tr>
                 <td>{{ op.date|date:"d/m/Y" }}</td>
-                <td><span class="badge bg-secondary"><a href="{{op.budget.get_absolute_url}}"> {{ op.budget }}</a></span></td>
-                <td>{{ op.libelle }}</td> <!-- À adapter selon le nom de ton champ description/libellé -->
+                <td style="width:30%"><span class="badge bg-secondary"><a href="{{op.budget.get_absolute_url}}"> {{ op.budget }}</a></span></td>
+                <td class="textcenter">{{ op.libelle }}</td> <!-- À adapter selon le nom de ton champ description/libellé -->
                 <td class="text-end {% if op.montant >= 0 %}text-success{% else %}text-danger{% endif %}">
                     {{ op.montant|floatformat:2 }} €
                 </td>
@@ -142,8 +142,8 @@
                 <tr>
                     <th>Date</th>
                     <th>Titre</th>
-                    <th>Projet</th>
-                    <th>Statut</th>
+                    <th class="textcenter">Projet</th>
+                    <th class="textcenter">Statut</th>
                     <th class="text-center">Montant</th>
                     <th class="text-end">Edit</th>
                 </tr>
@@ -153,10 +153,10 @@
                 <tr>
                     <td class="text-muted">{{ t.date_echeance|date:"d/m/Y" }}</td>
                     <td style="width:30%"><strong><a href="{{t.get_absolute_url}}">{{ t.number }} - {{ t.client.name }} </a></strong></td>
-                    <td>
+                    <td class="textcenter">
                         <span class="badge {%if not t.projet %} bg-warning {%else%} bg-info {%endif%} "><a href="{{t.get_absolute_url}}"> {{ t.projet }}</a></span>
                     </td>
-                    <td>
+                    <td class="textcenter">
                         <span class="badge bg-info "> {{ t.get_status_display }}</span>
                     </td>
                     <td class="textcenter fw-bold text-success">
@@ -184,8 +184,8 @@
                 <tr>
                     <th>Date</th>
                     <th>Titre</th>
-                    <th>Projet</th>
-                    <th>Statut</th>
+                    <th class="textcenter">Projet</th>
+                    <th class="textcenter">Statut</th>
                     <th class="text-center">Montant</th>
                     <th class="text-end">Edit</th>
                 </tr>
@@ -195,10 +195,10 @@
                 <tr>
                     <td class="text-muted">{{ t.date_echeance|date:"d/m/Y" }}</td>
                     <td style="width:30%"><strong><a href="{{t.get_download_url}}">{{ t.titre }}</a></strong></td>
-                    <td>
+                    <td class="textcenter">
                         <span class="badge {%if not t.projet %} bg-warning {%else%} bg-info {%endif%}"><a href="{{t.projet.get_absolute_url}}"> {{ t.projet }}</a></span>
                     </td>
-                    <td>
+                    <td class="textcenter">
                         <span class="badge bg-info "> {{ t.get_statut_display }}</span>
                     </td>
                     <td class="textcenter fw-bold text-danger">
@@ -226,9 +226,9 @@
                 <tr>
                     <th>Date</th>
                     <th>Titre</th>
-                    <th>Projet</th>
-                    <th>Km</th>
-                    <th class="text-center">Montant</th>
+                    <th class="textcenter">Projet</th>
+                    <th class="textcenter">Km</th>
+                    <th class="text-end">Montant</th>
                 </tr>
             </thead>
             <tbody>
@@ -236,13 +236,13 @@
                 <tr>
                     <td class="text-muted">{{ t.start_time|date:"d/m/Y" }}</td>
                     <td style="width:30%"><strong><a href="{{t.get_absolute_url}}">{{ t.titre }}</a></strong></td>
-                    <td>
+                    <td class="textcenter">
                         <span class="badge {%if not t.projet %} bg-warning {%else%} bg-info {%endif%} "><a href="{{t.projet.get_absolute_url}}"> {{ t.projet }}</a></span>
                     </td>
-                    <td>
+                    <td class="textcenter">
                         {{ t.getDistanceTotale|floatformat:2 }}
                     </td>
-                    <td class="textcenter fw-bold text-danger">
+                    <td class="text-end fw-bold text-danger">
                         -{{ t.get_total_frais_km|floatformat:2 }}
                     </td>
                 {% empty %}
@@ -262,9 +262,9 @@
             <thead class="table-light">
                 <tr>
                     <th>Date</th>
-                    <th>Titre</th>
-                    <th>Projet</th>
-                    <th class="text-center">Montant</th>
+                    <th style="width:30%">Titre</th>
+                    <th class="text-center">Projet</th>
+                    <th class="text-end">Montant</th>
                 </tr>
             </thead>
             <tbody>
@@ -272,10 +272,10 @@
                 <tr>
                     <td class="text-muted">{{ t.date_note|date:"d/m/Y" }}</td>
                     <td style="width:30%"><strong><a href="{{t.get_absolute_url}}">{{ t.titre }}</a></strong></td>
-                    <td>
+                    <td class="text-center">
                         <span class="badge  {%if not t.projet %} bg-warning {%else%} bg-info {%endif%} "><a href="{{t.projet.get_absolute_url}}"> {{ t.projet }}</a></span>
                     </td>
-                    <td class="textcenter fw-bold text-danger">
+                    <td class="text-end fw-bold text-danger">
                         -{{ t.montant }}
                     </td>
                 {% empty %}

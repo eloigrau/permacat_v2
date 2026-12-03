@@ -125,7 +125,10 @@ class BudgetProjet(models.Model):
     def get_factures_recues(self, annee=None):
         if not hasattr(self, 'facturesrecues'):
             #total des facts reçues (pas encore payées) et payées
-            self.facturesrecues = self.projet.facture_recue.exclude(statut='ANNULEE').filter(date_echeance__year=annee)
+            if annee:
+                self.facturesrecues = self.projet.facture_recue.exclude(statut='ANNULEE').filter(date_echeance__year=annee)
+            else:
+                self.facturesrecues = self.projet.facture_recue.exclude(statut='ANNULEE')
             self.facturesrecues_total = self.facturesrecues.aggregate(total=Sum('montant'))["total"] or 0.0
         return self.facturesrecues
 

@@ -91,8 +91,8 @@ class BudgetProjet(models.Model):
     slug = models.SlugField(max_length=100)
     coef_km = models.DecimalField(verbose_name="Coefficient du defraiement km", max_digits=5, decimal_places=3, default=0.6)
 
-    budget_global_projet = models.BooleanField(default=False)
-    budget_global_asso = models.BooleanField(default=False)
+    budget_global_projet = models.BooleanField(verbose_name="Budget global du projet (celui qui paye les defraiements et notes de frais)", default=False)
+    budget_global_asso = models.BooleanField(verbose_name="Budget global du Groupe (celui qui prend en charge les frais généraux)", default=False)
 
     def __str__(self):
         return f"{self.titre} (Projet : {self.projet.titre})"
@@ -100,14 +100,16 @@ class BudgetProjet(models.Model):
     def clean_fields(self, exclude=None):
         super().clean_fields(exclude=exclude)
         if self.projet and self.budget_global_asso:
-            b = BudgetProjet.objects.filter(asso=self.projet.asso, budget_global_asso=True)
-            if b:
-                raise ValidationError("Il ne peut y avoir qu'un seul budget global pour le collectif " + str(self.projet__asso) + " ( " + str(b[0]) + " )")
+            # on verifie que le groupe n'a pas deja un autre budget qui est global
+            b = BudgetProjet.objects.exclude(projet=self.projet).filter(projet__asso=self.projet.asso, budget_global_asso=True)
+            if b and b[0] != self.projet:
+                raise ValidationError("Il ne peut y avoir qu'un seul budget global pour le collectif " + str(self.projet) + " ( " + str(b) + " )")
 
         if self.projet and self.budget_global_projet:
-            b = BudgetProjet.objects.filter(projet=self.projet, budget_global_asso=True)
-            if b:
-                raise ValidationError("Il ne peut y avoir qu'un seul budget global pour le projet " + str(self.projet) + " ( " + str(b[0]) + " )")
+            # on verifie que le projet n'a pas deja un autre budget qui est global et qui comptabilise les defraiements
+            b = BudgetProjet.objects.filter(projet=self.projet, budget_global_projet=True)
+            if b and b[0] != self.projet:
+                raise ValidationError("Il ne peut y avoir qu'un seul budget global pour le projet " + str(self.projet) + " ( " + str(b) + " )")
 
     @property
     def asso(self):

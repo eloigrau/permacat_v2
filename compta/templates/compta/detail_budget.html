@@ -20,6 +20,14 @@
         <a class="nav-link btn btn-warning btn-sm text-white px-3" href="{% url 'compta:modifier_budgetProjet' budget.id %}">
             Modifier
         </a>
+        <div>
+            {% for an in annees_disponibles %}
+                <a href="{% url 'compta:detail_budget' budget.pk %}?annee={{an}}"
+                   class="btn {% if an == annee %}btn-primary{% else %}btn-outline-primary{% endif %} btn-sm">
+                    {{ an }}
+                </a>
+            {% endfor %}
+        </div>
     </div>
 </div>
 {% endblock %}

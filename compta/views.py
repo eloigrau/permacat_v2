@@ -44,25 +44,40 @@ def detail_budget(request, budget_id):
 
     request.session["asso_slug"] = budget.projet.asso.slug
 
+    annee = request.GET.get('annee', None)
+
     # On récupère toutes les transactions liées au projet (débits, crédits, transferts sortants)
-    transactions_importantes = budget.transactions.all()
+    if annee :
+        transactions_importantes = budget.transactions.filter(date__year=annee)
+    else:
+        transactions_importantes = budget.transactions.all()
 
     # On récupère aussi les transferts d'argent arrivés sur ce projet
-    transferts_recus = budget.transferts_recus.all()
+    if annee :
+        transferts_recus = budget.transferts_recus.filter(date__year=annee)
+    else:
+        transferts_recus = budget.transferts_recus.all()
 
-    factures_recues = budget.get_factures_recues()
-    facturesrecue_total = budget.get_total_factures_recues()
-    total_factures_recues_nonpayees = budget.get_total_factures_recues_nonpayees()
+    factures_recues = budget.get_factures_recues(annee)
+    facturesrecue_total = budget.get_total_factures_recues(annee)
+    total_factures_recues_nonpayees = budget.get_total_factures_recues_nonpayees(annee)
 
-    factures_emises = budget.get_factures_emises()
-    facturesemises_total = budget.get_total_factures_emises()
-    total_factures_emises_nonpayees = budget.get_total_factures_emises_nonpayees()
+    factures_emises = budget.get_factures_emises(annee)
+    facturesemises_total = budget.get_total_factures_emises(annee)
+    total_factures_emises_nonpayees = budget.get_total_factures_emises_nonpayees(annee)
 
-    defraiements = budget.get_total_defraiements()
-    ndf = budget.get_total_ndf()
-
+    defraiements = budget.get_total_defraiements(annee)
+    ndf = budget.get_total_ndf(annee)
+    annees_disponibles = (
+        Transaction.objects.annotate(annee=ExtractYear('date'))
+        .values_list('annee', flat=True)
+        .distinct()
+        .order_by('-annee')
+    )
     return render(request, 'compta/detail_budget.html', {
         'budget': budget,
+        'annee':annee,
+        'annees_disponibles':annees_disponibles,
         'transactions': transactions_importantes,
         'transferts_recus': transferts_recus,
         'factures_recues': factures_recues, 'facturesrecue_total':facturesrecue_total,

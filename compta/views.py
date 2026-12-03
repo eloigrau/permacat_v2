@@ -711,9 +711,9 @@ def operations_globales_par_annee(request, annee=None):
         'total_depenses': sum([t.total_depenses(annee) for t in budgets_cercles]),
         'total_global': sum([t.solde(annee) for t in budgets_cercles]),
         'total_operations': operations.aggregate(
-            total_recettes=Sum('montant', type_transaction='RECETTE'),
-            total_depenses=Sum('montant', type_transaction='DEPENSE'),
-            total_solde=Sum('montant', type_transaction='RECETTE')-Sum('montant', type_transaction='DEPENSE'),
+            total_recettes=Sum('montant', filter=Q(type_transaction='RECETTE')),
+            total_depenses=Sum('montant', filter=Q(type_transaction='DEPENSE')),
+            total_solde=Sum('montant', filter=Q(type_transaction='RECETTE'))-Sum('montant', filter=Q(type_transaction='DEPENSE')),
             )
     }
 

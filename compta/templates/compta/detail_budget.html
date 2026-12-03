@@ -29,7 +29,7 @@
     <div class="d-flex justify-content-between align-items-start flex-wrap">
         <div>
             <a href="{{budget.budget_cercle.get_absolute_url}}">
-                <span class="badge bg-infi">Cercle: {{ budget.budget_cercle.titre }}</span>
+                <span class="badge bg-infi">Cercle: {{ budget.budget_cercle.titre }} {% if budget.budget_global_projet %}*{% endif %}</span>
             </a>
             <a href="{{budget.projet.get_absolute_url}}"><span class="badge bg-primary">Projet: {{ budget.projet.titre }}</span></a>
                             <h1 class="h2 mb-1">{{ budget.titre }}</h1>

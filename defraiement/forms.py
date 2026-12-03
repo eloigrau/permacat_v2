@@ -250,7 +250,7 @@ class NoteDeFrais_update_form(forms.ModelForm):
 
     class Meta:
         model = NoteDeFrais
-        fields = ['titre', 'participant', 'date_note', 'montant', 'categorie', 'moyen', 'detail', 'estArchive' ]
+        fields = ['titre', 'participant', 'date_note', 'montant', 'projet', 'categorie', 'moyen', 'detail', 'estArchive' ]
 
         widgets = {
             'date_note':  forms.DateInput(format=('%Y-%m-%d'),

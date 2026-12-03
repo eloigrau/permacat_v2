@@ -95,7 +95,8 @@ class BudgetProjet(models.Model):
     budget_global_asso = models.BooleanField(verbose_name="Budget global du Groupe (celui qui prend en charge les frais généraux)", default=False)
 
     def __str__(self):
-        return f"{self.titre} (Projet : {self.projet.titre})"
+
+        return f"{self.titre}* (Projet : {self.projet.titre})" if self.budget_global_projet else f"{self.titre} (Projet : {self.projet.titre})"
 
     def clean_fields(self, exclude=None):
         super().clean_fields(exclude=exclude)

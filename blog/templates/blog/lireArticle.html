@@ -222,9 +222,18 @@
                 <div class="col contenu fiche">
                     {{ article.contenu |safe}}
                         <hr>
-                    <p class="textright textepetit" style="font-style: italic;text-align:right;">
+                    <div class="justify-content-between d-flex">
+                    {%if article.liens_lies.all %}
+                    <div class="textcenter textepetit">Liens : {%for lien in article.liens_lies.all %}
+                        <a href="{{lien}}">{{lien|truncatechars:30}}</a>{%if not forloop.last%}, {% endif %}
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    <div class="textright textepetit" style="font-style: italic;text-align:right;">
+
                         rédigé par <a href="{% url 'profil' article.auteur.id %}">{{ article.auteur.username }} </a> le {{article.date_creation|date:"DATE_FORMAT"}}
-                    </p>
+                    </div>
+                </div>
                 </div>
             </div>
         </div>

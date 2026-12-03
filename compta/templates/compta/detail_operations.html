@@ -94,7 +94,7 @@
             <tr>
                 <td>{{ budget.cercle }}</td>
                 <td   class="textcenter">{{ budget.titre }}</td>
-                <td style="width:30%">{% for b in budget.budgetprojets.all %} <a href="{{b.get_absolute_url}}">{{b}}</a>{% if not forloop.last %}, {%endif%}{% endfor%}</td>
+                <td style="width:30%">{% for b in budget.budgetprojets.all %} <p><a href="{{b.get_absolute_url}}">{{b}}</a>{% if not forloop.last %}, {%endif%}{% endfor%}</p></td>
                 <td class="textcenter text-success">{{ budget.total_recettes|default:0|floatformat:2 }} €</td>
                 <td class="textcenter text-danger">{{ budget.total_depenses|default:0|floatformat:2 }} €</td>
                 <td class="text-end fw-bold">{{ budget.solde|default:0|floatformat:2 }} €</td>

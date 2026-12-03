@@ -567,7 +567,7 @@ class LienArticle(models.Model):
 
     def __str__(self):
         if self.nom:
-            return "(" + str(self.nom) + ") " + str(self.url_dest)
+            return str(self.nom)
         return str(self.url_dest)
 
     def get_absolute_url(self):

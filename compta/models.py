@@ -56,29 +56,29 @@ class BudgetCercle(models.Model):
     def get_absolute_url(self):
         return reverse('compta:tableau_de_bord',)
 
-    def total_recettes(self):
-        return sum(projet.total_recettes() for projet in self.budgetprojets.all())
+    def total_recettes(self, annee=None):
+        return sum(projet.total_recettes(annee) for projet in self.budgetprojets.all())
 
-    def total_depenses(self):
-        return sum(projet.total_depenses() for projet in self.budgetprojets.all())
+    def total_depenses(self, annee=None):
+        return sum(projet.total_depenses(annee) for projet in self.budgetprojets.all())
 
-    def total_transfert(self):
-        return sum(projet.total_transfert() for projet in self.budgetprojets.all())
+    def total_transfert(self, annee=None):
+        return sum(projet.total_transfert(annee) for projet in self.budgetprojets.all())
 
-    def total_defraiement(self):
-        return sum(projet.get_total_defraiements() for projet in self.budgetprojets.filter(budget_global_projet=True))
+    def total_defraiement(self, annee=None):
+        return sum(projet.get_total_defraiements(annee) for projet in self.budgetprojets.filter(budget_global_projet=True))
 
-    def solde(self):
-        return self.total_recettes() - self.total_depenses()
+    def solde(self, annee=None):
+        return self.total_recettes(annee) - self.total_depenses(annee)
 
-    def get_defraiements(self):
+    def get_defraiements(self, annee=None):
         if not hasattr(self, 'defraiements'):
-            self.defraiements = [budget.get_defraiements() for budget in self.budgetprojets.filter(budget_global_projet=True)]
+            self.defraiements = [budget.get_defraiements(annee) for budget in self.budgetprojets.filter(budget_global_projet=True)]
         return self.defraiements
 
-    def get_ndf(self):
+    def get_ndf(self, annee=None):
         if not hasattr(self, 'ndf'):
-            self.ndf = [budget.get_ndf() for budget in self.budgetprojets.filter(budget_global_projet=True)]
+            self.ndf = [budget.get_ndf(annee) for budget in self.budgetprojets.filter(budget_global_projet=True)]
         return self.ndf
 
 
@@ -123,110 +123,143 @@ class BudgetProjet(models.Model):
     def get_absolute_url(self):
         return reverse('compta:detail_budget', kwargs={'budget_id':self.id})
 
-    def get_factures_recues(self):
+    def get_factures_recues(self, annee=None):
         if not hasattr(self, 'facturesrecues'):
             #total des facts reçues (pas encore payées) et payées
-            self.facturesrecues = self.projet.facture_recue.exclude(statut='ANNULEE')
+            self.facturesrecues = self.projet.facture_recue.exclude(statut='ANNULEE').filter(date_echeance__year=annee)
             self.facturesrecues_total = self.facturesrecues.aggregate(total=Sum('montant'))["total"] or 0.0
         return self.facturesrecues
 
-    def get_total_factures_recues(self):
+    def get_total_factures_recues(self, annee=None):
         if not hasattr(self, 'facturesrecues_total'):
-            self.get_factures_recues()
+            self.get_factures_recues(annee)
         return self.facturesrecues_total
 
-    def get_total_factures_recues_nonpayees(self):
+    def get_total_factures_recues_nonpayees(self, annee=None):
+        if annee:
+            return self.facturesrecues.filter(statut='RECUES', date_echeance__year=annee).aggregate(total=Sum('montant'))["total"] or 0.0
         return self.facturesrecues.filter(statut='RECUES').aggregate(total=Sum('montant'))["total"] or 0.0
 
 
-    def get_factures_emises(self):
+    def get_factures_emises(self, annee=None):
         if not hasattr(self, 'facturesemises'):
             #total des facts reçues (pas encore payées) et payées
             if not self.projet:
                 self.facturesemises = Facture.objects.none()
             else:
-                self.facturesemises = self.projet.facture_emise.exclude(Q(status='REJECTED')|Q(status='DRAFT'))
+                if annee:
+                    self.facturesemises = self.projet.facture_emise.filter(date_echeance__year=annee).exclude(Q(status='REJECTED') | Q(status='DRAFT'))
+                else:
+                    self.facturesemises = self.projet.facture_emise.exclude(Q(status='REJECTED')|Q(status='DRAFT'))
         return self.facturesemises
 
-    def get_total_factures_emises(self):
+    def get_total_factures_emises(self, annee=None):
         if not hasattr(self, 'facturesemises_total'):
-            self.facturesemises_total = sum([float(t.total_ttc) for t in self.get_factures_emises()])
+            self.facturesemises_total = sum([float(t.total_ttc) for t in self.get_factures_emises(annee)])
         return self.facturesemises_total
 
-    def get_total_factures_emises_nonpayees(self):
-        return sum([t.total_ttc for t in self.get_factures_emises().exclude(status='PAID')])
+    def get_total_factures_emises_nonpayees(self, annee=None):
+        return sum([t.total_ttc for t in self.get_factures_emises(annee).exclude(status='PAID')])
 
 
-    def get_frais_km(self):
+    def get_frais_km(self, annee=None):
         if self.budget_global_projet:
-            return self.projet.defraiement_km.all()
+            if annee:
+                return self.projet.defraiement_km.filter(start_time__year=annee)
+            else:
+                return self.projet.defraiement_km.all()
         return self.projet.defraiement_km.none()
 
 
-    def total_recettes(self):
+    def total_recettes(self, annee=None):
         # Recettes classiques + Transferts reçus en tant que destination
-        recettes_pures = self.transactions.filter(type_transaction='RECETTE').aggregate(
-            total=models.Sum('montant'))['total'] or 0.0
-        transferts_recus = Transaction.objects.filter(type_transaction='TRANSFERT', budget_destination=self).aggregate(
-            total=models.Sum('montant'))['total'] or 0.0
-        factures_emises_total = self.get_total_factures_emises()
+        if annee:
+            recettes_pures = self.transactions.filter(type_transaction='RECETTE', date__year=annee).aggregate(
+                total=models.Sum('montant'))['total'] or 0.0
+            transferts_recus = Transaction.objects.filter(type_transaction='TRANSFERT', date__year=annee, budget_destination=self).aggregate(
+                total=models.Sum('montant'))['total'] or 0.0
+        else:
+            recettes_pures = self.transactions.filter(type_transaction='RECETTE').aggregate(
+                total=models.Sum('montant'))['total'] or 0.0
+            transferts_recus = Transaction.objects.filter(type_transaction='TRANSFERT', budget_destination=self).aggregate(
+                total=models.Sum('montant'))['total'] or 0.0
+
+        factures_emises_total = self.get_total_factures_emises(annee)
         return float(recettes_pures) + float(transferts_recus) + factures_emises_total
 
-    def total_recettes_nonpayees(self):
-        return self.get_total_factures_emises_nonpayees()
+    def total_recettes_nonpayees(self, annee=None):
+        return self.get_total_factures_emises_nonpayees(annee)
 
-    def total_transfert(self):
+    def total_transfert(self, annee=None):
         # Dépenses classiques + Transferts émis (l'argent sort du projet)
-        transferts_emis = self.transactions.filter(type_transaction='TRANSFERT').aggregate(
-            total=models.Sum('montant'))['total'] or 0.0
-        transferts_recus = Transaction.objects.filter(type_transaction='TRANSFERT', budget_destination=self).aggregate(
-            total=models.Sum('montant'))['total'] or 0.0
+        if annee:
+            transferts_emis = self.transactions.filter(type_transaction='TRANSFERT', date__year=annee).aggregate(
+                total=models.Sum('montant'))['total'] or 0.0
+            transferts_recus = Transaction.objects.filter(type_transaction='TRANSFERT', date__year=annee, budget_destination=self).aggregate(
+                total=models.Sum('montant'))['total'] or 0.0
+        else:
+            transferts_emis = self.transactions.filter(type_transaction='TRANSFERT').aggregate(
+                total=models.Sum('montant'))['total'] or 0.0
+            transferts_recus = Transaction.objects.filter(type_transaction='TRANSFERT', budget_destination=self).aggregate(
+                total=models.Sum('montant'))['total'] or 0.0
         return float(transferts_recus) - float(transferts_emis)
 
 
-    def total_depenses(self):
+    def total_depenses(self, annee=None):
         # Dépenses classiques + Transferts émis (l'argent sort du projet)
-        depenses_pures = self.transactions.filter(type_transaction='DEPENSE').aggregate(
-            total=models.Sum('montant'))['total'] or 0.0
-        transferts_emis = self.transactions.filter(type_transaction='TRANSFERT').aggregate(
-            total=models.Sum('montant'))['total'] or 0.0
-        factures_recues = self.get_total_factures_recues()
-        defraiements = self.get_total_defraiements()
-        ndf = self.get_total_ndf()
+        if annee:
+            depenses_pures = self.transactions.filter(type_transaction='DEPENSE', date__year=annee).aggregate(
+                total=models.Sum('montant'))['total'] or 0.0
+            transferts_emis = self.transactions.filter(type_transaction='TRANSFERT', date__year=annee).aggregate(
+                total=models.Sum('montant'))['total'] or 0.0
+        else:
+            depenses_pures = self.transactions.filter(type_transaction='DEPENSE').aggregate(
+                total=models.Sum('montant'))['total'] or 0.0
+            transferts_emis = self.transactions.filter(type_transaction='TRANSFERT').aggregate(
+                total=models.Sum('montant'))['total'] or 0.0
+        factures_recues = self.get_total_factures_recues(annee)
+        defraiements = self.get_total_defraiements(annee)
+        ndf = self.get_total_ndf(annee)
         return float(depenses_pures) + float(transferts_emis) + float(factures_recues) + float(defraiements) + ndf
 
-    def total_depenses_nonpayees(self):
-        return self.get_total_factures_recues_nonpayees()
+    def total_depenses_nonpayees(self, annee=None):
+        return self.get_total_factures_recues_nonpayees(annee)
 
-    def solde(self):
-        return self.total_recettes() - self.total_depenses()
+    def solde(self, annee=None):
+        return self.total_recettes(annee) - self.total_depenses(annee)
 
 
-    def get_defraiements(self):
+    def get_defraiements(self, annee=None):
         if not hasattr(self, 'defraiements'):
             if self.budget_global_projet:
-                self.defraiements = self.projet.defraiement_km.all()
+                if annee:
+                    self.defraiements = self.projet.defraiement_km.filter(start_time__year=annee)
+                else:
+                    self.defraiements = self.projet.defraiement_km.all()
             else:
                 self.defraiements = self.projet.defraiement_km.none()
         return self.defraiements
 
 
-    def get_total_defraiements(self):
+    def get_total_defraiements(self, annee=None):
         if not hasattr(self, 'defraiements_total'):
-            self.defraiements_total = sum([t.get_total_frais_km(taux=float(self.coef_km)) for t in self.get_defraiements()])
+            self.defraiements_total = sum([t.get_total_frais_km(taux=float(self.coef_km)) for t in self.get_defraiements(annee)])
         return self.defraiements_total
 
-    def get_ndf(self):
+    def get_ndf(self, annee=None):
         if not hasattr(self, 'ndf'):
             if self.budget_global_projet:
-                self.ndf = self.projet.ndf.all()
+                if annee:
+                    self.ndf = self.projet.ndf.filter(date_note__year=annee)
+                else:
+                    self.ndf = self.projet.ndf.all()
             else:
                 self.ndf = self.projet.ndf.none()
         return self.ndf
 
-    def get_total_ndf(self):
+    def get_total_ndf(self, annee=None):
         if not hasattr(self, 'ndf_total'):
-            self.ndf_total = sum([float(t.montant) for t in self.get_ndf() if t.montant])
+            self.ndf_total = sum([float(t.montant) for t in self.get_ndf(annee) if t.montant])
         return self.ndf_total
 
     #def ecart_previsionnel(self):

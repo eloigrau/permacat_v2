@@ -707,9 +707,14 @@ def operations_globales_par_annee(request, annee=None):
     budgets_cercles = BudgetCercle.objects.filter(cercle__asso=asso).prefetch_related('budgetprojets').order_by('cercle')
 
     totaux = {
-        'total_recettes': sum([t.total_recettes() for t in budgets_cercles]),
-        'total_depenses': sum([t.total_depenses() for t in budgets_cercles]),
-        'total_global': sum([t.solde() for t in budgets_cercles]),
+        'total_recettes': sum([t.total_recettes(annee) for t in budgets_cercles]),
+        'total_depenses': sum([t.total_depenses(annee) for t in budgets_cercles]),
+        'total_global': sum([t.solde(annee) for t in budgets_cercles]),
+        'total_operations': operations.aggregate(
+            total_recettes=Sum('montant', type_transaction='RECETTE'),
+            total_depenses=Sum('montant', type_transaction='DEPENSE'),
+            total_solde=Sum('montant', type_transaction='RECETTE')-Sum('montant', type_transaction='DEPENSE'),
+            )
     }
 
     factures_emises = Facture.objects.exclude(Q(status='REJECTED')|Q(status='DRAFT')).filter(asso=asso, date_echeance__year=annee, ).annotate(
@@ -720,7 +725,6 @@ def operations_globales_par_annee(request, annee=None):
     factures_emises_total = sum([t.total for t in factures_emises])
 
     factures_recues = FactureRecue.objects.filter(asso=asso, date_echeance__year=annee).order_by('projet', '-date_echeance')
-
     factures_recues_total = sum([t.montant for t in factures_recues])
 
     ndf = NoteDeFrais.objects.filter(asso=asso, date_note__year=annee).annotate(
@@ -733,9 +737,9 @@ def operations_globales_par_annee(request, annee=None):
     budgets_projets = BudgetProjet.objects.filter(projet__asso=asso).order_by('projet')
 
     #defraiements_budgets = [b.get_defraiements() for b in budgets_cercles]
-    defraiements_projets = [(b.get_defraiements(), b.coef_km, b.titre) for b in budgets_projets]
-    ndf_budgets = [b.get_ndf() for b in budgets_projets]
-    defraiements_budgets_total = sum([b.total_defraiement() for b in budgets_cercles])
+    defraiements_projets = [(b.get_defraiements(annee), b.coef_km, b.titre) for b in budgets_projets]
+    ndf_budgets = [b.get_ndf(annee) for b in budgets_projets]
+    defraiements_budgets_total = sum([b.total_defraiement(annee) for b in budgets_cercles])
 
     context = {
         'annee_selectionnee': annee,

@@ -10,7 +10,7 @@ from .models import Facture, FactureItem, FactureRecue
 class BudgetProjetForm(forms.ModelForm):
     class Meta:
         model = BudgetProjet
-        fields = ['projet', 'titre', 'description', 'coef_km', 'budget_global_asso']
+        fields = ['projet', 'titre', 'description', 'coef_km', 'budget_global_asso', 'budget_global_projet']
 
     def __init__(self, asso_slug, projet, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -31,7 +31,7 @@ class BudgetProjetForm(forms.ModelForm):
 class TransactionForm(forms.ModelForm):
     class Meta:
         model = Transaction
-        fields = ['budget', 'type_transaction', 'budget_destination', 'libelle', 'montant', 'date', 'description']
+        fields = ['budget', 'type_transaction', 'budget_destination', 'libelle', 'montant', 'date', 'description', ]
         widgets = {
             'date': forms.DateInput(format=('%Y-%m-%d'),
                                           attrs={'class': 'form-control',

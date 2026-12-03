@@ -65,8 +65,21 @@ class BudgetCercle(models.Model):
     def total_transfert(self):
         return sum(projet.total_transfert() for projet in self.budgetprojets.all())
 
+    def total_defraiement(self):
+        return sum(projet.get_total_defraiements() for projet in self.budgetprojets.filter(budget_global_projet=True))
+
     def solde(self):
         return self.total_recettes() - self.total_depenses()
+
+    def get_defraiements(self):
+        if not hasattr(self, 'defraiements'):
+            self.defraiements = [budget.get_defraiements() for budget in self.budgetprojets.filter(budget_global_projet=True)]
+        return self.defraiements
+
+    def get_ndf(self):
+        if not hasattr(self, 'ndf'):
+            self.ndf = [budget.get_ndf() for budget in self.budgetprojets.filter(budget_global_projet=True)]
+        return self.ndf
 
 
 class BudgetProjet(models.Model):
@@ -78,6 +91,7 @@ class BudgetProjet(models.Model):
     slug = models.SlugField(max_length=100)
     coef_km = models.DecimalField(verbose_name="Coefficient du defraiement km", max_digits=5, decimal_places=3, default=0.6)
 
+    budget_global_projet = models.BooleanField(default=False)
     budget_global_asso = models.BooleanField(default=False)
 
     def __str__(self):
@@ -86,8 +100,14 @@ class BudgetProjet(models.Model):
     def clean_fields(self, exclude=None):
         super().clean_fields(exclude=exclude)
         if self.projet and self.budget_global_asso:
-            if BudgetProjet.objects.filter(asso=self.projet.asso, budget_global_asso=True).exists():
-                raise ValidationError("Il ne peut y avoir qu'un seul budget global pour le collectif " + str(self.projet__asso))
+            b = BudgetProjet.objects.filter(asso=self.projet.asso, budget_global_asso=True)
+            if b:
+                raise ValidationError("Il ne peut y avoir qu'un seul budget global pour le collectif " + str(self.projet__asso) + " ( " + str(b[0]) + " )")
+
+        if self.projet and self.budget_global_projet:
+            b = BudgetProjet.objects.filter(projet=self.projet, budget_global_asso=True)
+            if b:
+                raise ValidationError("Il ne peut y avoir qu'un seul budget global pour le projet " + str(self.projet) + " ( " + str(b[0]) + " )")
 
     @property
     def asso(self):
@@ -135,7 +155,10 @@ class BudgetProjet(models.Model):
 
 
     def get_frais_km(self):
-        return self.projet.defraiement_km.all()
+        if self.budget_global_projet:
+            return self.projet.defraiement_km.all()
+        return self.projet.defraiement_km.none()
+
 
     def total_recettes(self):
         # Recettes classiques + Transferts reçus en tant que destination
@@ -178,7 +201,10 @@ class BudgetProjet(models.Model):
 
     def get_defraiements(self):
         if not hasattr(self, 'defraiements'):
-            self.defraiements = self.projet.defraiement_km.all()
+            if self.budget_global_projet:
+                self.defraiements = self.projet.defraiement_km.all()
+            else:
+                self.defraiements = self.projet.defraiement_km.none()
         return self.defraiements
 
 
@@ -189,7 +215,10 @@ class BudgetProjet(models.Model):
 
     def get_ndf(self):
         if not hasattr(self, 'ndf'):
-            self.ndf = self.projet.ndf.all()
+            if self.budget_global_projet:
+                self.ndf = self.projet.ndf.all()
+            else:
+                self.ndf = self.projet.ndf.none()
         return self.ndf
 
     def get_total_ndf(self):

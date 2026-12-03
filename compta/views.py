@@ -710,28 +710,32 @@ def operations_globales_par_annee(request, annee=None):
         'total_recettes': sum([t.total_recettes() for t in budgets_cercles]),
         'total_depenses': sum([t.total_depenses() for t in budgets_cercles]),
         'total_global': sum([t.solde() for t in budgets_cercles]),
-
     }
 
-    factures_emises = Facture.objects.filter(asso=asso, date_echeance__year=annee).annotate(
+    factures_emises = Facture.objects.exclude(Q(status='REJECTED')|Q(status='DRAFT')).filter(asso=asso, date_echeance__year=annee, ).annotate(
             total=Sum(ExpressionWrapper(
             F('items__unit_price') * F('items__quantity'),
             output_field=DecimalField())),
-    ).order_by('projet', 'date_echeance')
+    ).order_by('projet', '-date_echeance')
     factures_emises_total = sum([t.total for t in factures_emises])
 
-    factures_recues = FactureRecue.objects.filter(asso=asso, date_echeance__year=annee).annotate(
-            total=Sum('montant'),
-    ).order_by('projet', 'date_echeance')
+    factures_recues = FactureRecue.objects.filter(asso=asso, date_echeance__year=annee).order_by('projet', '-date_echeance')
 
-    factures_recues_total = sum([t.total for t in factures_recues])
+    factures_recues_total = sum([t.montant for t in factures_recues])
 
     ndf = NoteDeFrais.objects.filter(asso=asso, date_note__year=annee).annotate(
             total=Sum('montant'),
-    ).order_by('projet', 'date_note')
+    ).order_by('projet', '-date_note')
     ndf_total = sum([float(t.total) for t in ndf if t.montant])
-    defraiement = Reunion.objects.filter(asso=asso, start_time__year=annee).order_by('projet', 'start_time')
+    defraiement = Reunion.objects.filter(asso=asso, start_time__year=annee).order_by('projet', '-start_time')
     defraiements_total = sum([t.get_total_frais_km() for t in defraiement])
+
+    budgets_projets = BudgetProjet.objects.filter(projet__asso=asso).order_by('projet')
+
+    #defraiements_budgets = [b.get_defraiements() for b in budgets_cercles]
+    defraiements_projets = [(b.get_defraiements(), b.coef_km, b.titre) for b in budgets_projets]
+    ndf_budgets = [b.get_ndf() for b in budgets_projets]
+    defraiements_budgets_total = sum([b.total_defraiement() for b in budgets_cercles])
 
     context = {
         'annee_selectionnee': annee,
@@ -744,8 +748,12 @@ def operations_globales_par_annee(request, annee=None):
         'factures_recues':factures_recues,
         'factures_recues_total':factures_recues_total,
         'ndf':ndf,
+        'ndf_budgets':ndf_budgets,
         'ndf_total':ndf_total,
         'defraiement':defraiement,
-        'defraiements_total':defraiements_total
+        'defraiements_total':defraiements_total,
+        #'defraiements_budgets':defraiements_budgets,
+        'defraiements_projets':defraiements_projets,
+        'defraiements_budgets_total':defraiements_budgets_total
     }
     return render(request, 'compta/detail_operations.html', context)

@@ -256,6 +256,89 @@
 
 
     <!-- Liste complète des opérations -->
+    <h3>Defraiement Budgetisés : {{ defraiements_budgets_total }}</h3>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-5">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>coef</th>
+                    <th>Titre</th>
+                    <th class="textcenter">Projet</th>
+                    <th class="textcenter">Km</th>
+                    <th class="text-end">Montant</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for b_cercle in defraiements_budgets %}
+                {% for b_projet in b_cercle %}
+                {% for t in b_projet %}
+            <tr>
+                <td>{{b_projet}} - CoefKm : {{b_projet.coef_km}}
+                </td>
+                    <td class="text-muted">{{ t.start_time|date:"d/m/Y" }}</td>
+                    <td style="width:30%"><strong><a href="{{t.get_absolute_url}}">{{ t.titre }}</a></strong></td>
+                    <td class="textcenter">
+                        <span class="badge {%if not t.projet %} bg-warning {%else%} bg-info {%endif%} "><a href="{{t.projet.get_absolute_url}}"> {{ t.projet }}</a></span>
+                    </td>
+                    <td class="textcenter">
+                        {{ t.getDistanceTotale|floatformat:2 }}
+                    </td>
+                    <td class="text-end fw-bold text-danger">
+                        -{{ t.get_total_frais_km|floatformat:2 }}
+                    </td>
+                {%endfor%}
+                {%endfor%}
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">Aucun defraiement.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Liste complète des opérations -->
+    <h3>Defraiement Budgetisés : {{ defraiements_budgets_total }}</h3>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-5">
+            <thead class="table-light">
+                <tr>
+                    <th>Budget</th>
+                    <th>Date</th>
+                    <th>Titre</th>
+                    <th class="textcenter">Projet</th>
+                    <th class="textcenter">Km</th>
+                    <th class="text-end">Montant</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for b_projet, coef_km, nom in defraiements_projets %}
+                {% for t in b_projet %}
+            <tr>
+                <td>{{nom}} - CoefKm : {{coef_km}}
+                </td>
+                    <td class="text-muted">{{ t.start_time|date:"d/m/Y" }}</td>
+                    <td style="width:30%"><strong><a href="{{t.get_absolute_url}}">{{ t.titre }}</a></strong></td>
+                    <td class="textcenter">
+                        <span class="badge {%if not t.projet %} bg-warning {%else%} bg-info {%endif%} "><a href="{{t.projet.get_absolute_url}}"> {{ t.projet }}</a></span>
+                    </td>
+                    <td class="textcenter">
+                        {{ t.getDistanceTotale|floatformat:2 }}
+                    </td>
+                    <td class="text-end fw-bold text-danger">
+                        -{{ t.get_total_frais_km|floatformat:2 }}
+                    </td>
+                {% endfor %}
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">Aucun defraiement.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <!-- Liste complète des opérations -->
     <h3>Notes de frais ({{ ndf.count }}) : {{ ndf_total }}</h3>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-5">
@@ -286,6 +369,43 @@
             </tbody>
         </table>
     </div>
+
+    <!-- Liste complète des opérations -->
+    <h3>Notes de frais - Budgetisés: {{ ndf_total }}</h3>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-5">
+            <thead class="table-light">
+                <tr>
+                    <th>Budget</th>
+                    <th>Date</th>
+                    <th>Titre</th>
+                    <th class="textcenter">Projet</th>
+                    <th class="text-end">Montant</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for b in ndf_budgets %}
+                {% for t in b %}
+            <tr>
+                    <td class="text-muted">{{ b }}</td>
+                    <td class="text-muted">{{ t.date_note|date:"d/m/Y" }}</td>
+                    <td style="width:30%"><strong><a href="{{t.get_absolute_url}}">{{ t.titre }}</a></strong></td>
+                    <td class="textcenter">
+                        <span class="badge {%if not t.projet %} bg-warning {%else%} bg-info {%endif%} "><a href="{{t.projet.get_absolute_url}}"> {{ t.projet }}</a></span>
+                    </td>
+                    <td class="text-end fw-bold text-danger">
+                        -{{ t.montant|floatformat:2 }}
+                    </td>
+                        {%endfor%}
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">Aucune note de frais</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
 </div>
 
 

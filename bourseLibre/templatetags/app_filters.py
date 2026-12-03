@@ -116,6 +116,10 @@ def slug(txt):
 def filtrerSuivis(nomSuivis):
     return Choix.nomSuivis[str(nomSuivis)]
 
+@register.filter
+def multiply(value, arg):
+    return value * arg
+
 @register.filter(is_safe=True)
 def filtrerSuivisAgora(nomSuivis):
     try:

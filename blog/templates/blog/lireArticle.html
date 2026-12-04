@@ -218,17 +218,22 @@
     <div class="tab-content">
 
         <div class="tab-pane fade show active mt-0" id="contenu">
-            <div class="row justify-content-center">
+            <div class="row justify-content-center" style="height:100%;">
                 <div class="col contenu fiche">
+                    <div>
                     {{ article.contenu |safe}}
+                    </div>
                         <hr>
+                    {% comment %}
                     <div class="justify-content-between d-flex">
                     {%if article.liens_lies.all %}
-                    <div class="textcenter textepetit">Liens : {%for lien in article.liens_lies.all %}
-                       <p><a href="{{lien.url_dest}}">{{lien}}</a></p>
+                    <div class="textcenter textepetit">Liens :
+                        {%for lien in article.liens_lies.all %}<a href="{{lien.url_dest}}">{{lien}}</a>
+                        {% if not forloop.last %}, {% endif %}
                         {% endfor %}
                     </div>
                     {% endif %}
+                    {% endcomment %}
                     <div class="textright textepetit" style="font-style: italic;text-align:right;">
 
                         rédigé par <a href="{% url 'profil' article.auteur.id %}">{{ article.auteur.username }} </a> le {{article.date_creation|date:"DATE_FORMAT"}}

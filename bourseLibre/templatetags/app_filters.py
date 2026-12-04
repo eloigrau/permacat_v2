@@ -120,6 +120,10 @@ def filtrerSuivis(nomSuivis):
 def multiply(value, arg):
     return value * arg
 
+@register.filter
+def equalstring(value, arg):
+    return str(value) == str(arg)
+
 @register.filter(is_safe=True)
 def filtrerSuivisAgora(nomSuivis):
     try:

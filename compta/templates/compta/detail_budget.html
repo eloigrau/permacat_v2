@@ -1,4 +1,5 @@
 {% extends 'compta/base_compta.html' %}
+{% load app_filters %}
 
 {% block title %}Budget - {{ budget.titre }} | {% endblock %}
 
@@ -23,7 +24,7 @@
         <div>
             {% for an in annees_disponibles %}
                 <a href="{% url 'compta:detail_budget' budget.pk %}?annee={{an}}"
-                   class="btn {% if an == annee %}btn-primary{% else %}btn-outline-primary{% endif %} btn-sm">
+                   class="btn {% if an|equalstring:annee %}btn-primary{% else %}btn-outline-primary{% endif %} btn-sm">
                     {{ an }}
                 </a>
             {% endfor %}
@@ -39,10 +40,10 @@
             <a href="{{budget.budget_cercle.get_absolute_url}}">
                 <span class="badge bg-infi">Cercle: {{ budget.budget_cercle.titre }}</span>
             </a>
-            <a href="{{budget.projet.get_absolute_url}}"><span class="badge bg-primary">Projet: {{ budget.projet.titre }}  {% if budget.budget_global_projet %}*{% endif %}</span></a>
+            <a href="{{budget.projet.get_absolute_url}}"><span class="badge bg-primary">Projet: {{ budget.projet.titre }}  {% if not budget.budget_global_projet %}*{% endif %}</span></a>
                             <h1 class="h2 mb-1">{{ budget.titre }}</h1>
             <p class="text-muted">{{ budget.description|default:"" }}</p>
-            {% if budget.budget_global_projet %}<span class="badge bg-dark">*Budget Global du Projet</span>{% endif %}
+            {% if budget.budget_global_projet %}<span class="badge bg-dark">Budget Global du Projet</span>{% endif %}
                 {% if budget.budget_global_asso%}<span class="badge bg-dark">Budget Global de l'Asso</span>{% endif %}
 
         </div>

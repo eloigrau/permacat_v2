@@ -13,14 +13,6 @@
 
     <div class="col-sm-12 col-md-8 mb-3">
         <h3>Détail du Budget</h3>
-    </div>
-    <div class="col-sm-12 col-md-2 mb-3">
-        <a class="nav-link btn btn-success btn-sm text-white px-3" href="{% url 'compta:ajouter_transaction' budget.id %}">
-            <i class="fa fa-plus"></i> Nouvelle Opération
-        </a>
-        <a class="nav-link btn btn-warning btn-sm text-white px-3" href="{% url 'compta:modifier_budgetProjet' budget.id %}">
-            Modifier
-        </a>
         <div>
             {% for an in annees_disponibles %}
                 <a href="{% url 'compta:detail_budget' budget.pk %}?annee={{an}}"
@@ -29,6 +21,14 @@
                 </a>
             {% endfor %}
         </div>
+    </div>
+    <div class="col-sm-12 col-md-2 mb-3">
+        <a class="nav-link btn btn-success btn-sm text-white px-3" href="{% url 'compta:ajouter_transaction' budget.id %}">
+            <i class="fa fa-plus"></i> Nouvelle Opération
+        </a>
+        <a class="nav-link btn btn-warning btn-sm text-white px-3" href="{% url 'compta:modifier_budgetProjet' budget.id %}">
+            Modifier
+        </a>
     </div>
 </div>
 {% endblock %}

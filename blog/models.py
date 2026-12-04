@@ -574,10 +574,10 @@ class LienArticle(models.Model):
         return self.article.get_absolute_url()
 
     def get_update_url(self):
-        return reverse('blog:modifierLienArticle',  kwargs={'slug_lien':self.article.slug,})
+        return reverse('blog:modifierLienArticle',  kwargs={'slug_lien':self.slug,})
 
     def get_delete_url(self):
-        return reverse('blog:supprimerLienArticle',  kwargs={'slug_lien':self.article.slug,})
+        return reverse('blog:supprimerLienArticle',  kwargs={'slug_lien':self.slug,})
     #
     # @property
     # def get_absolute_url(self):

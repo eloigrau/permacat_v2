@@ -225,7 +225,7 @@
                     <div class="justify-content-between d-flex">
                     {%if article.liens_lies.all %}
                     <div class="textcenter textepetit">Liens : {%for lien in article.liens_lies.all %}
-                        <a href="{{lien}}">{{lien|truncatechars:30}}</a>{%if not forloop.last%}, {% endif %}
+                       <p><a href="{{lien.url_dest}}">{{lien}}</a></p>
                         {% endfor %}
                     </div>
                     {% endif %}

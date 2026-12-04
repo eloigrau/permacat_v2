@@ -1,4 +1,5 @@
 from django.shortcuts import render
+from django.http import HttpResponseForbidden
 from .forms import ContactForm, InscriptionForm, CovoitForm, CommMessage_form, CommCLA_form
 from .models import InscriptionCLA, Message_collectifssa, Covoit
 from bourseLibre.forms import CaptchaForm
@@ -97,6 +98,10 @@ def inscriptionCLA(request):
 
 def inscription_atelier(request, type_atelier):
     msg = None
+
+    if type_atelier != 'formation_1' and type_atelier != 'formation_2':
+        return HttpResponseForbidden("Cet atelier n'existe pas, désolé !")
+
     if request.user.is_anonymous:
         form_captcha = CaptchaForm(request.POST or None, )
         form_inscription = InscriptionForm(request.POST or None)

@@ -70,7 +70,7 @@ class CovoitForm(forms.ModelForm):
 
     class Meta:
         model = Covoit
-        fields = ['nom', 'villeDepart', "telephone", "besoin", "msg"]
+        fields = ['nom', 'villeDepart', "telephone", "email", "besoin", "msg"]
         widgets = {
             'msg': SummernoteWidget(),
         }

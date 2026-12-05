@@ -55,6 +55,7 @@ class Covoit(models.Model):
     msg = models.TextField(verbose_name=_("Message (facultatif)"), null=True, blank=True )
     date = models.DateTimeField(verbose_name=_("Date"), default=timezone.now)
     type_atelier = models.CharField(max_length=30, choices=InscriptionCLA.TYPE_ATELIERS)
+    email = models.EmailField(verbose_name=_("Email"))
 
     BESOINS = (
         ('0', "Je cherche une place dans une voiture"),

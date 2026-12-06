@@ -54,7 +54,7 @@ class InscriptionForm(forms.ModelForm):
              'msg': SummernoteWidget(),
         }
 
-    def save(self,type_atelier):
+    def save(self, type_atelier):
         instance = super(InscriptionForm, self).save()
         instance.type_atelier = type_atelier
         instance.save()

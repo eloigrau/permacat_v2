@@ -46,19 +46,19 @@ def accueil(request):
         elif form_contact.errors:
             msg2 = "<em>Une erreur s'est produite lors de l'envoi du message (%s), veuillez réessayer ou envoyer un mail à CollectifSSA.Elne@proton.me </em>"%form_contact.errors
 
-        if form_inscriptionCLA.is_valid():
-            try:
-                if request.user.is_anonymous:
-                    admin = Profil.objects.get(username="Eloi")
-                    action.send(admin, verb='envoi_salon_prive',  url="/gestion/collectifssa/message_collectifssa/",
-                        description="inscription Mail CLA (anonyme) " + form_inscriptionCLA.cleaned_data["email"] )
-                else:
-                    action.send(request.user, verb='envoi_salon_prive',  url="/gestion/collectifssa/message_collectifssa/",
-                        description="inscription Mail CLA")
-            except :
-                pass
-            form_inscriptionCLA.save()
-            msg3 = "Votre inscription a bien été enregistrée, merci !"
+        # if form_inscriptionCLA.is_valid():
+        #     try:
+        #         if request.user.is_anonymous:
+        #             admin = Profil.objects.get(username="Eloi")
+        #             action.send(admin, verb='envoi_salon_prive',  url="/gestion/collectifssa/message_collectifssa/",
+        #                 description="inscription Mail CLA (anonyme) " + form_inscriptionCLA.cleaned_data["email"] )
+        #         else:
+        #             action.send(request.user, verb='envoi_salon_prive',  url="/gestion/collectifssa/message_collectifssa/",
+        #                 description="inscription Mail CLA")
+        #         form_inscriptionCLA.save(type_atelier)
+        #         msg3 = "Votre inscription a bien été enregistrée, merci !"
+        #     except :
+        #         pass
 
     return render(request, 'collectifssa/index.html', {"msg":msg, "msg2":msg2, "msg3":msg3, "form": form_contact, "form_captcha": form_captcha, "form_inscriptionCLA": form_inscriptionCLA, "form_captcha2": form_captcha2, "anchor":anchor })
 #index #left-sidebar

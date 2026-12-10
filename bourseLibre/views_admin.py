@@ -41,7 +41,6 @@ def getMessage(action):
         message = mess[1] + " a été commenté"
     return message
 
-
 def getListeMailsAlerte():
     actions = Action.objects.filter(verb='emails')
     messagesParMails = {}

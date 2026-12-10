@@ -23,6 +23,7 @@ sudo supervisorctl status
 # avec redis
 sudo systemctl start permacat-daphne
 sudo supervisorctl start permacat_supervisor
+sudo supervisorctl stop permacat_supervisor
 
 sudo nano /etc/systemd/system/redis.service
 sudo systemctl restart redis

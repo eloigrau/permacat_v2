@@ -80,17 +80,17 @@ def getListeMailsAlerte():
 
         message += "".join(liste_messages)
         message += "</ul>"
-        if profil:
-            evenementsSemaine = getEvenementsSemaine(profil)
-            if evenementsSemaine:
-                messagetxt += "\n\nEvenements de la semaine : \n"
-                message += "<hr><h5>Les évènements de la semaine :</h4>"
-                message += "<ul>"
-                for eve in evenementsSemaine:
-                    url = "https://www.perma.cat" + eve.get_absolute_url()
-                    message += "<li><a href=" + url + ">" + eve.date_text + " : " + eve.titre+"</a></li>"
-                    messagetxt += eve.titre + "\n"
-                message += "</ul>"
+        # if profil:
+        #     evenementsSemaine = getEvenementsSemaine(profil)
+        #     if evenementsSemaine:
+        #         messagetxt += "\n\nEvenements de la semaine : \n"
+        #         message += "<hr><h5>Les évènements de la semaine :</h4>"
+        #         message += "<ul>"
+        #         for eve in evenementsSemaine:
+        #             url = "https://www.perma.cat" + eve.get_absolute_url()
+        #             message += "<li><a href=" + url + ">" + eve.date_text + " : " + eve.titre+"</a></li>"
+        #             messagetxt += eve.titre + "\n"
+        #         message += "</ul>"
 
         messagetxt += "\nFins Aviat !\n---------------\nPour voir toute l'activité sur le site, consultez les Notifications : https://www.perma.cat/notifications/activite/ \n" + \
                       "Pour vous désinscrire des alertes mails, barrez les cloches sur le site (ou consultez la FAQ : https://www.perma.cat/faq/) "

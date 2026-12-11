@@ -12,6 +12,7 @@ import requests
 from blog.models import Choix as Choix_global
 import itertools
 from django.utils.translation import gettext_lazy as _
+from compta.models import Account
 
 # Create your models here.
 class Choix:
@@ -156,8 +157,25 @@ class Reunion(models.Model):
     participants = models.ManyToManyField(ParticipantReunion,
                                 help_text="Le participant doit etre associé à une reunion existante (sinon créez d'abord la reunion)")
 
+    account = models.ForeignKey(
+        Account,
+        on_delete=models.PROTECT,
+        related_name="defraiements_km",
+        verbose_name="Compte comptable",
+        limit_choices_to={"is_active": True, "direction": "DEPENSE"},
+        blank=True,
+        null=True,
+    )
+    distance_km = models.DecimalField(verbose_name=_('distance totale calculée'), decimal_places=2,max_digits=6)
+
     class Meta:
         ordering = ('-date_creation',)
+
+    def save(self, *args, **kwargs):
+        # Par défaut, rattache au compte 625 (Déplacements, missions et réceptions) si non précisé
+        if not self.account_id:
+            self.account = Account.objects.filter(code="625").first()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.titre
@@ -177,7 +195,11 @@ class Reunion(models.Model):
                 dist += p.getDistance_route_allerretour(self)
             except:
                 return -1
-        return round(dist, 2)
+        total_d = round(dist, 2)
+        if not self.distance_km and self.distance_km != total_d:
+            self.distance_km = total_d
+            self.save()
+        return total_d
 
     def get_total_frais_km(self, taux=0.6):
         d = self.getDistanceTotale
@@ -290,6 +312,16 @@ class NoteDeFrais(models.Model):
 
     estArchive = models.BooleanField(default=False, verbose_name=_("Archiver la Note de frais"))
 
+    account = models.ForeignKey(
+        Account,
+        on_delete=models.PROTECT,
+        related_name="notes_de_frais",
+        verbose_name="Catégorie / Compte de charge",
+        limit_choices_to={"is_active": True, "direction": "DEPENSE"},
+        blank=True,
+        null=True,
+    )
+
     def __str__(self):
         return str(self.date_creation.strftime('%Y')) + ": " + str(self.montant) + " euros (" + str(self.moyen) + ")"
 
@@ -299,3 +331,4 @@ class NoteDeFrais(models.Model):
         return reverse('defraiement:ndf_modifier', kwargs={'pk': self.pk})
     def get_delete_url(self):
         return reverse('defraiement:ndf_supprimer', kwargs={'pk': self.pk})
+

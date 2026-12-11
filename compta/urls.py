@@ -75,4 +75,10 @@ path('budget/operations/global/', views.operations_globales_par_annee, name='ope
     path('recu/<int:pk>/pdf/', views.telecharger_recu_pdf, name='recu_pdf'),
 
     path('fa-recue/download/<int:pk>/', views.download_facturerecue, name='download_facturerecue'),
+
+path(
+        "cercle/<int:budget_cercle_id>/bilan-global/",
+        views.bilan_global_view,
+        name="bilan_global",
+    ),
 ]

@@ -1,0 +1,542 @@
+[
+  {
+    "model": "accounting.account",
+    "pk": 1,
+    "fields": {
+      "code": "60",
+      "label": "Achats (matières, fournitures, marchandises)"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 2,
+    "fields": {
+      "code": "601",
+      "label": "Achats stockés - Matières premières et fournitures"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 3,
+    "fields": {
+      "code": "606",
+      "label": "Achats non stockés de matières et fournitures"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 4,
+    "fields": {
+      "code": "607",
+      "label": "Achats de marchandises"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 5,
+    "fields": {
+      "code": "61",
+      "label": "Services extérieurs"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 6,
+    "fields": {
+      "code": "613",
+      "label": "Locations et charges locatives"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 7,
+    "fields": {
+      "code": "615",
+      "label": "Entretien et réparations"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 8,
+    "fields": {
+      "code": "616",
+      "label": "Primes d'assurance"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 9,
+    "fields": {
+      "code": "62",
+      "label": "Autres services extérieurs"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 10,
+    "fields": {
+      "code": "622",
+      "label": "Rémunérations d'intermédiaires et honoraires"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 11,
+    "fields": {
+      "code": "623",
+      "label": "Publicité, publications, relations publiques"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 12,
+    "fields": {
+      "code": "625",
+      "label": "Déplacements, missions et réceptions"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 13,
+    "fields": {
+      "code": "626",
+      "label": "Frais postaux et de télécommunications"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 14,
+    "fields": {
+      "code": "627",
+      "label": "Services bancaires et assimilés"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 15,
+    "fields": {
+      "code": "635",
+      "label": "Autres impôts, taxes et versements assimilés"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 16,
+    "fields": {
+      "code": "641",
+      "label": "Rémunérations du personnel"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 17,
+    "fields": {
+      "code": "645",
+      "label": "Charges de sécurité sociale et de prévoyance"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 18,
+    "fields": {
+      "code": "65",
+      "label": "Autres charges de gestion courante"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 19,
+    "fields": {
+      "code": "701",
+      "label": "Ventes de produits finis"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 20,
+    "fields": {
+      "code": "706",
+      "label": "Prestations de services"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 21,
+    "fields": {
+      "code": "707",
+      "label": "Ventes de marchandises"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 22,
+    "fields": {
+      "code": "708",
+      "label": "Produits des activités annexes"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 23,
+    "fields": {
+      "code": "74",
+      "label": "Subventions d'exploitation"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 24,
+    "fields": {
+      "code": "75",
+      "label": "Autres produits de gestion courante"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 25,
+    "fields": {
+      "code": "78",
+      "label": "Reprises sur amortissements, dépréciations et provisions"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 26,
+    "fields": {
+      "code": "86",
+      "label": "Emplois des contributions volontaires en nature"
+    }
+  },
+  {
+    "model": "accounting.account",
+    "pk": 27,
+    "fields": {
+      "code": "87",
+      "label": "Contributions volontaires en nature"
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 1,
+    "fields": {
+      "code": "vente-prestation",
+      "label": "Prestation de services",
+      "help_text": "Facturation de conseil, développement, formation ou service client.",
+      "direction": "INCOME",
+      "default_account": 20,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 2,
+    "fields": {
+      "code": "vente-marchandises",
+      "label": "Vente de marchandises",
+      "help_text": "Revente de biens achetés en l'état.",
+      "direction": "INCOME",
+      "default_account": 21,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 3,
+    "fields": {
+      "code": "vente-produits-finis",
+      "label": "Vente de produits fabriqués",
+      "help_text": "Vente de produits transformés ou fabriqués par l'entreprise.",
+      "direction": "INCOME",
+      "default_account": 19,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 4,
+    "fields": {
+      "code": "produits-annexes",
+      "label": "Autres produits / Refacturation de frais",
+      "help_text": "Frais de port refacturés, commissions ou revenus annexes.",
+      "direction": "INCOME",
+      "default_account": 22,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 5,
+    "fields": {
+      "code": "subventions-exploitation",
+      "label": "Subventions et aides d'exploitation",
+      "help_text": "Aides publiques, subventions à l'embauche ou d'équilibre d'exploitation.",
+      "direction": "INCOME",
+      "default_account": 23,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 6,
+    "fields": {
+      "code": "autres-produits-gestion",
+      "label": "Autres produits de gestion courante",
+      "help_text": "Redevances de brevets/licences, jetons de présence, indemnités d'assurance.",
+      "direction": "INCOME",
+      "default_account": 24,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 7,
+    "fields": {
+      "code": "reprises-provisions",
+      "label": "Reprises sur amortissements et provisions",
+      "help_text": "Annulation ou ajustement à la baisse d'une provision ou dépréciation.",
+      "direction": "INCOME",
+      "default_account": 25,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 8,
+    "fields": {
+      "code": "contributions-volontaires-ressources",
+      "label": "Contributions volontaires en nature (ressources)",
+      "help_text": "Valorisation du bénévolat, dons en nature ou mises à disposition gratuites reçues.",
+      "direction": "INCOME",
+      "default_account": 27,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 9,
+    "fields": {
+      "code": "achats-generaux",
+      "label": "Achats généraux (non ventilés)",
+      "help_text": "Achats de biens ou fournitures sans distinction stocké / non stocké.",
+      "direction": "EXPENSE",
+      "default_account": 1,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 10,
+    "fields": {
+      "code": "achat-marchandises",
+      "label": "Achats de marchandises",
+      "help_text": "Achats de biens destinés à être revendus en l'état.",
+      "direction": "EXPENSE",
+      "default_account": 4,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 11,
+    "fields": {
+      "code": "achat-matieres-premieres",
+      "label": "Achats de matières premières",
+      "help_text": "Composants et matières entrant dans la fabrication.",
+      "direction": "EXPENSE",
+      "default_account": 2,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 12,
+    "fields": {
+      "code": "fournitures-petit-equipement",
+      "label": "Fournitures, logiciels et petit équipement",
+      "help_text": "Fournitures de bureau, abonnements SaaS, matériel < 500 € HT, énergie.",
+      "direction": "EXPENSE",
+      "default_account": 3,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 13,
+    "fields": {
+      "code": "services-exterieurs-generaux",
+      "label": "Services extérieurs (sous-traitance, locations, entretien)",
+      "help_text": "Prestations liées directement aux biens et locaux (sous-traitance générale, crédit-bail).",
+      "direction": "EXPENSE",
+      "default_account": 5,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 14,
+    "fields": {
+      "code": "loyer-charges-locatives",
+      "label": "Loyer, coworking et charges locatives",
+      "help_text": "Loyer de bureau, local commercial ou espace de coworking.",
+      "direction": "EXPENSE",
+      "default_account": 6,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 15,
+    "fields": {
+      "code": "entretien-reparations",
+      "label": "Entretien, maintenance et réparations",
+      "help_text": "Maintenance informatique, ménage ou réparation de matériel.",
+      "direction": "EXPENSE",
+      "default_account": 7,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 16,
+    "fields": {
+      "code": "assurances",
+      "label": "Assurances professionnelles",
+      "help_text": "RC Pro, multirisque bureau, assurance véhicule.",
+      "direction": "EXPENSE",
+      "default_account": 8,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 17,
+    "fields": {
+      "code": "autres-services-exterieurs",
+      "label": "Autres services extérieurs (frais généraux)",
+      "help_text": "Prestations externes générales (personnel intérimaire, documentation, divers).",
+      "direction": "EXPENSE",
+      "default_account": 9,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 18,
+    "fields": {
+      "code": "honoraires-sous-traitance",
+      "label": "Honoraires et sous-traitance",
+      "help_text": "Expert-comptable, avocat, consultant ou freelance.",
+      "direction": "EXPENSE",
+      "default_account": 10,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 19,
+    "fields": {
+      "code": "publicite-marketing",
+      "label": "Publicité, marketing et communication",
+      "help_text": "Campagnes publicitaires, impression de supports, événements.",
+      "direction": "EXPENSE",
+      "default_account": 11,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 20,
+    "fields": {
+      "code": "deplacements-missions-receptions",
+      "label": "Déplacements, transport et repas d'affaires",
+      "help_text": "Billets de train/avion, hôtel, carburant, repas clients.",
+      "direction": "EXPENSE",
+      "default_account": 12,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 21,
+    "fields": {
+      "code": "telecoms-frais-postaux",
+      "label": "Télécoms, internet et frais postaux",
+      "help_text": "Forfaits mobiles, fibre internet, affranchissement et colis.",
+      "direction": "EXPENSE",
+      "default_account": 13,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 22,
+    "fields": {
+      "code": "frais-bancaires",
+      "label": "Frais bancaires et commissions de paiement",
+      "help_text": "Tenue de compte, commissions Stripe/carte bancaire.",
+      "direction": "EXPENSE",
+      "default_account": 14,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 23,
+    "fields": {
+      "code": "impots-taxes",
+      "label": "Impôts et taxes (hors IS)",
+      "help_text": "CFE, taxe foncière, droits d'enregistrement.",
+      "direction": "EXPENSE",
+      "default_account": 15,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 24,
+    "fields": {
+      "code": "salaires-remunerations",
+      "label": "Salaires et rémunérations",
+      "help_text": "Salaires bruts versés au personnel.",
+      "direction": "EXPENSE",
+      "default_account": 16,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 25,
+    "fields": {
+      "code": "charges-sociales",
+      "label": "Cotisations et charges sociales",
+      "help_text": "URSSAF, retraite, prévoyance, mutuelle.",
+      "direction": "EXPENSE",
+      "default_account": 17,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 26,
+    "fields": {
+      "code": "autres-charges-gestion",
+      "label": "Autres charges de gestion courante",
+      "help_text": "Redevances de licences/brevets, pertes sur créances irrécouvrables, cotisations.",
+      "direction": "EXPENSE",
+      "default_account": 18,
+      "is_active": true
+    }
+  },
+  {
+    "model": "accounting.transactiontype",
+    "pk": 27,
+    "fields": {
+      "code": "contributions-volontaires-emplois",
+      "label": "Emploi des contributions volontaires en nature",
+      "help_text": "Contrepartie d'emploi du bénévolat, secours en nature ou locaux prêtés.",
+      "direction": "EXPENSE",
+      "default_account": 26,
+      "is_active": true
+    }
+  }
+]

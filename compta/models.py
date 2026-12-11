@@ -1,23 +1,23 @@
-from django.db import models
-from django.core.validators import MinValueValidator
+from collections import defaultdict
+from decimal import Decimal
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
+from django.db import models, transaction
+from django.db.models import F, Q, Sum
+from django.urls import reverse
+from django.utils import timezone
+
 from blog.models import Cercle, Projet
 from bourseLibre.models import Asso
-from django.urls import reverse
-from decimal import Decimal
-from django.db import models, transaction
-from django.utils import timezone
 from bourseLibre.utils import slugify_pcat_mini
-from django.db.models import Q
-
-from django.db.models import Sum
 
 
 def get_upload_path(instance, filename):
     name, ext = filename.split('.')
-    file_path = 'documents/{asso}/compta/{name}.{ext}'.format(
-         asso=instance.asso.slug, name=name, ext=ext)
-    return file_path
+    return 'documents/{asso}/compta/{name}.{ext}'.format(
+        asso=instance.asso.slug, name=name, ext=ext
+    )
+
 
 def facture_get_upload_path(instance, filename):
     splitted = filename.split('.')
@@ -27,9 +27,10 @@ def facture_get_upload_path(instance, filename):
         name, ext = splitted[:-1], splitted[-1]
     else:
         name, ext = splitted, "pdf"
-    file_path = 'documents/{asso}/{annee}/compta/factures_emises/{name}.{ext}'.format(
-         asso=instance.asso.slug, annee=instance.annee.year, name=name, ext=ext)
-    return file_path
+    return 'documents/{asso}/{annee}/compta/factures_emises/{name}.{ext}'.format(
+        asso=instance.asso.slug, annee=instance.annee.year, name=name, ext=ext
+    )
+
 
 def facturerecue_get_upload_path(instance, filename):
     splitted = filename.split('.')
@@ -39,9 +40,60 @@ def facturerecue_get_upload_path(instance, filename):
         name, ext = splitted[:-1], splitted[-1]
     else:
         name, ext = splitted, "jpg"
-    file_path = 'documents/{asso}/{annee}/compta/factures_recues/{name}.{ext}'.format(
-         asso=instance.asso.slug, annee=instance.date_echeance.year, name=name, ext=ext)
-    return file_path
+    return 'documents/{asso}/{annee}/compta/factures_recues/{name}.{ext}'.format(
+        asso=instance.asso.slug, annee=instance.date_echeance.year, name=name, ext=ext
+    )
+
+
+class Account(models.Model):
+    """Compte du plan comptable unifié (code PCG + libellé vulgarisé pour la saisie)."""
+    class Direction(models.TextChoices):
+        DEPENSE = "DEPENSE", "Dépense / Charge"
+        RECETTE = "RECETTE", "Recette / Produit"
+        AUTRE = "AUTRE", "Autre / Mixte"
+
+    code = models.CharField(max_length=10, unique=True, verbose_name="Code PCG")
+    label = models.CharField(max_length=120, verbose_name="Libellé officiel PCG")
+    simple_label = models.CharField(
+        max_length=120,
+        blank=True,
+        verbose_name="Libellé simplifié (saisie)",
+        help_text="Nom clair affiché aux utilisateurs dans les formulaires.",
+    )
+    help_text = models.CharField(max_length=255, blank=True, verbose_name="Aide à la saisie")
+    direction = models.CharField(
+        max_length=10,
+        choices=Direction.choices,
+        default=Direction.DEPENSE,
+        verbose_name="Sens comptable",
+    )
+    is_active = models.BooleanField(default=True, verbose_name="Proposé à la saisie")
+
+    class Meta:
+        ordering = ["code"]
+        verbose_name = "Compte comptable"
+        verbose_name_plural = "Comptes comptables"
+
+    @property
+    def display_label(self):
+        return self.simple_label or self.label
+
+    def __str__(self):
+        return f"{self.code} - {self.display_label}"
+
+class ComptabilisableMixin(models.Model):
+    """Ajoute un type de transaction simplifié et un compte PCG par défaut."""
+    account = models.ForeignKey(
+        Account,
+        on_delete=models.PROTECT,
+        verbose_name="Compte comptable",
+        blank=True,
+        null=True,
+    )
+
+    class Meta:
+        abstract = True
+
 
 class BudgetCercle(models.Model):
     titre = models.CharField(max_length=100, unique=True)
@@ -54,7 +106,7 @@ class BudgetCercle(models.Model):
 
     @property
     def get_absolute_url(self):
-        return reverse('compta:tableau_de_bord',)
+        return reverse('compta:tableau_de_bord')
 
     def total_recettes(self, annee=None):
         return sum(projet.total_recettes(annee) for projet in self.budgetprojets.all())
@@ -81,6 +133,9 @@ class BudgetCercle(models.Model):
             self.ndf = [budget.get_ndf(annee) for budget in self.budgetprojets.filter(budget_global_projet=True)]
         return self.ndf
 
+    def get_bilan_global(self, annee=None):
+        return BilanComptableGlobal(self, annee=annee).get_bilan_global()
+
 
 class BudgetProjet(models.Model):
     budget_cercle = models.ForeignKey(BudgetCercle, on_delete=models.CASCADE, related_name='budgetprojets')
@@ -91,8 +146,14 @@ class BudgetProjet(models.Model):
     slug = models.SlugField(max_length=100)
     coef_km = models.DecimalField(verbose_name="Coefficient du defraiement km", max_digits=5, decimal_places=3, default=0.6)
 
-    budget_global_projet = models.BooleanField(verbose_name="Budget global du projet (celui qui paye les defraiements et notes de frais)", default=False)
-    budget_global_asso = models.BooleanField(verbose_name="Budget global du Groupe (celui qui prend en charge les frais généraux)", default=False)
+    budget_global_projet = models.BooleanField(
+        verbose_name="Budget global du projet (celui qui paye les defraiements et notes de frais)",
+        default=False,
+    )
+    budget_global_asso = models.BooleanField(
+        verbose_name="Budget global du Groupe (celui qui prend en charge les frais généraux)",
+        default=False,
+    )
 
     def __str__(self):
         return f"{self.titre} (Projet : {self.projet.titre})" if self.budget_global_projet else f"{self.titre}* (Projet : {self.projet.titre})"
@@ -100,13 +161,11 @@ class BudgetProjet(models.Model):
     def clean_fields(self, exclude=None):
         super().clean_fields(exclude=exclude)
         if self.projet and self.budget_global_asso:
-            # on verifie que le groupe n'a pas deja un autre budget qui est global
             b = BudgetProjet.objects.exclude(projet=self.projet).filter(projet__asso=self.projet.asso, budget_global_asso=True)
             if b.exists():
                 raise ValidationError("Il ne peut y avoir qu'un seul budget global pour le collectif " + str(self.projet) + " ( " + str(b) + " )")
 
         if self.projet and self.budget_global_projet:
-            # on verifie que le projet n'a pas deja un autre budget qui est global et qui comptabilise les defraiements
             b = BudgetProjet.objects.exclude(projet=self.projet).filter(projet=self.projet, budget_global_projet=True)
             if b.exists():
                 raise ValidationError("Il ne peut y avoir qu'un seul budget global pour le projet " + str(self.projet) + " ( " + str(b) + " )")
@@ -120,11 +179,10 @@ class BudgetProjet(models.Model):
         return self.titre
 
     def get_absolute_url(self):
-        return reverse('compta:detail_budget', kwargs={'budget_id':self.id})
+        return reverse('compta:detail_budget', kwargs={'budget_id': self.id})
 
     def get_factures_recues(self, annee=None):
         if not hasattr(self, 'facturesrecues'):
-            #total des facts reçues (pas encore payées) et payées
             if annee:
                 self.facturesrecues = self.projet.facture_recue.exclude(statut='ANNULEE').filter(date_echeance__year=annee)
             else:
@@ -138,21 +196,20 @@ class BudgetProjet(models.Model):
         return self.facturesrecues_total
 
     def get_total_factures_recues_nonpayees(self, annee=None):
+        qs = self.get_factures_recues(annee).filter(statut='RECUE')
         if annee:
-            return self.facturesrecues.filter(statut='RECUES', date_echeance__year=annee).aggregate(total=Sum('montant'))["total"] or 0.0
-        return self.facturesrecues.filter(statut='RECUES').aggregate(total=Sum('montant'))["total"] or 0.0
-
+            qs = qs.filter(date_echeance__year=annee)
+        return qs.aggregate(total=Sum('montant'))["total"] or 0.0
 
     def get_factures_emises(self, annee=None):
         if not hasattr(self, 'facturesemises'):
-            #total des facts reçues (pas encore payées) et payées
             if not self.projet:
                 self.facturesemises = Facture.objects.none()
             else:
                 if annee:
                     self.facturesemises = self.projet.facture_emise.filter(date_echeance__year=annee).exclude(Q(status='REJECTED') | Q(status='DRAFT'))
                 else:
-                    self.facturesemises = self.projet.facture_emise.exclude(Q(status='REJECTED')|Q(status='DRAFT'))
+                    self.facturesemises = self.projet.facture_emise.exclude(Q(status='REJECTED') | Q(status='DRAFT'))
         return self.facturesemises
 
     def get_total_factures_emises(self, annee=None):
@@ -163,18 +220,14 @@ class BudgetProjet(models.Model):
     def get_total_factures_emises_nonpayees(self, annee=None):
         return sum([t.total_ttc for t in self.get_factures_emises(annee).exclude(status='PAID')])
 
-
     def get_frais_km(self, annee=None):
         if self.budget_global_projet:
             if annee:
                 return self.projet.defraiement_km.filter(start_time__year=annee)
-            else:
-                return self.projet.defraiement_km.all()
+            return self.projet.defraiement_km.all()
         return self.projet.defraiement_km.none()
 
-
     def total_recettes(self, annee=None):
-        # Recettes classiques + Transferts reçus en tant que destination
         if annee:
             recettes_pures = self.transactions.filter(type_transaction='RECETTE', date__year=annee).aggregate(
                 total=models.Sum('montant'))['total'] or 0.0
@@ -193,7 +246,6 @@ class BudgetProjet(models.Model):
         return self.get_total_factures_emises_nonpayees(annee)
 
     def total_transfert(self, annee=None):
-        # Dépenses classiques + Transferts émis (l'argent sort du projet)
         if annee:
             transferts_emis = self.transactions.filter(type_transaction='TRANSFERT', date__year=annee).aggregate(
                 total=models.Sum('montant'))['total'] or 0.0
@@ -206,9 +258,7 @@ class BudgetProjet(models.Model):
                 total=models.Sum('montant'))['total'] or 0.0
         return float(transferts_recus) - float(transferts_emis)
 
-
     def total_depenses(self, annee=None):
-        # Dépenses classiques + Transferts émis (l'argent sort du projet)
         if annee:
             depenses_pures = self.transactions.filter(type_transaction='DEPENSE', date__year=annee).aggregate(
                 total=models.Sum('montant'))['total'] or 0.0
@@ -230,7 +280,6 @@ class BudgetProjet(models.Model):
     def solde(self, annee=None):
         return self.total_recettes(annee) - self.total_depenses(annee)
 
-
     def get_defraiements(self, annee=None):
         if not hasattr(self, 'defraiements'):
             if self.budget_global_projet:
@@ -241,7 +290,6 @@ class BudgetProjet(models.Model):
             else:
                 self.defraiements = self.projet.defraiement_km.none()
         return self.defraiements
-
 
     def get_total_defraiements(self, annee=None):
         if not hasattr(self, 'defraiements_total'):
@@ -264,10 +312,6 @@ class BudgetProjet(models.Model):
             self.ndf_total = sum([float(t.montant) for t in self.get_ndf(annee) if t.montant])
         return self.ndf_total
 
-    #def ecart_previsionnel(self):
-    #    """Différence entre le prévisionnel et les dépenses réelles totales."""
-    #    return float(self.budget_previsionnel) - self.total_depenses()
-
 
 class Transaction(models.Model):
     TYPE_CHOICES = [
@@ -276,10 +320,8 @@ class Transaction(models.Model):
         ('TRANSFERT', 'Transfert sortant (vers un autre projet)'),
     ]
 
-    # Le projet principal est le projet d'origine (celui qui paie ou encaisse)
     budget = models.ForeignKey(BudgetProjet, on_delete=models.CASCADE, related_name='transactions')
 
-    # Champ requis uniquement en cas de TRANSFERT
     budget_destination = models.ForeignKey(
         BudgetProjet,
         on_delete=models.SET_NULL,
@@ -290,46 +332,61 @@ class Transaction(models.Model):
     )
 
     type_transaction = models.CharField(max_length=10, choices=TYPE_CHOICES)
-    libelle = models.CharField(max_length=200, verbose_name="Libellé" )
+    account = models.ForeignKey(
+        Account,
+        on_delete=models.PROTECT,
+        related_name="transactions",
+        verbose_name="Catégorie / Compte comptable",
+        limit_choices_to={"is_active": True},
+        blank=True,
+        null=True,
+    )
+    libelle = models.CharField(max_length=200, verbose_name="Libellé")
     montant = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0.01)])
     date = models.DateField()
     description = models.TextField(blank=True, null=True)
 
     def clean(self):
-        """Validation personnalisée de la cohérence des transferts."""
         super().clean()
+
         if self.type_transaction == 'TRANSFERT':
             if not self.budget_destination:
                 raise ValidationError({'budget_destination': "Un projet de destination est obligatoire pour un transfert."})
             if self.budget == self.budget_destination:
                 raise ValidationError({'budget_destination': "Le projet de destination doit être différent du projet d'origine."})
-        elif self.budget_destination:
-            # Si ce n'est pas un transfert mais qu'un projet a été sélectionné par erreur
-            self.budget_destination = None
+            self.account = None
+        else:
+            if self.budget_destination:
+                self.budget_destination = None
+            if self.account and self.account.direction in ('RECETTE', 'DEPENSE') and self.account.direction != self.type_transaction:
+                raise ValidationError({
+                    'account': "Ce compte comptable ne correspond pas au sens (Recette / Dépense) sélectionné."
+                })
 
     def save(self, *args, **kwargs):
         self.full_clean()
         super().save(*args, **kwargs)
 
     def __str__(self):
+        compte_str = f" [{self.account.code}]" if self.account else ""
         if self.type_transaction == 'TRANSFERT':
             return f"TRANSFERT: {self.budget.titre} → {self.budget_destination.titre} ({self.montant}€)"
-        return f"{self.type_transaction} - {self.libelle} ({self.montant}€)"
-
+        return f"{self.type_transaction}{compte_str} - {self.libelle} ({self.montant}€)"
 
     def get_absolute_url(self):
         return self.budget.get_absolute_url()
 
     def get_update_url(self):
-        return reverse('compta:modifier_transaction', kwargs={'pk':self.pk})
+        return reverse('compta:modifier_transaction', kwargs={'pk': self.pk})
 
     def get_delete_url(self):
-        return reverse('compta:supprimer_transaction', kwargs={'pk':self.pk})
+        return reverse('compta:supprimer_transaction', kwargs={'pk': self.pk})
 
 
 class DocumentType(models.TextChoices):
     DEVIS = 'DEVIS', 'Devis'
     FACTURE = 'FACTURE', 'Facture'
+
 
 class DocumentStatus(models.TextChoices):
     DRAFT = 'DRAFT', 'Brouillon'
@@ -339,8 +396,6 @@ class DocumentStatus(models.TextChoices):
     PAID = 'PAID', 'Payé'
 
 
-
-# Sur ton modèle Facture (ou un modèle générique Document) :
 class Client(models.Model):
     code_client = models.CharField(max_length=20, unique=True, verbose_name="Code Client", blank=True)
     name = models.CharField(max_length=255, verbose_name="Nom ou Raison sociale")
@@ -360,7 +415,7 @@ class Client(models.Model):
 
     @property
     def get_absolute_url(self):
-        return reverse('compta:client_update', kwargs={'pk':self.pk})
+        return reverse('compta:client_update', kwargs={'pk': self.pk})
 
     def save(self, asso=None, *args, **kwargs):
         if not self.code_client:
@@ -369,23 +424,22 @@ class Client(models.Model):
             annee_en_cours = timezone.now().year
             prefixe = f"CLI-{slugify_pcat_mini(self.asso.nom[:5])}-{annee_en_cours}-"
 
-            # Utilisation d'une transaction atomique pour éviter deux reçus avec le même numéro
             with transaction.atomic():
-                derniere = Client.objects.select_for_update().filter(asso=self.asso,
+                derniere = Client.objects.select_for_update().filter(
+                    asso=self.asso,
                     code_client__startswith=prefixe
                 ).order_by('id').last()
 
                 if derniere:
-                    # Extraction du dernier numéro séquentiel
                     dernier_numero = int(derniere.code_client.split('-')[-1])
                     nouveau_numero = dernier_numero + 1
                 else:
                     nouveau_numero = 1
 
-                # Formatage du numéro sur 5 chiffres (ex: 00001)
                 self.code_client = f"{prefixe}{nouveau_numero:05d}"
 
         super().save(*args, **kwargs)
+
 
 class Product(models.Model):
     code_product = models.CharField(max_length=20, unique=True, verbose_name="Code Produit", blank=True)
@@ -397,6 +451,15 @@ class Product(models.Model):
         validators=[MinValueValidator(Decimal('0.00'))],
         verbose_name="Prix unitaire HT (€)"
     )
+    account = models.ForeignKey(
+        Account,
+        on_delete=models.PROTECT,
+        related_name="products",
+        verbose_name="Compte comptable (Recette)",
+        limit_choices_to={"is_active": True, "direction": "RECETTE"},
+        blank=True,
+        null=True,
+    )
     asso = models.ForeignKey(Asso, on_delete=models.SET_NULL, null=True)
 
     class Meta:
@@ -404,10 +467,11 @@ class Product(models.Model):
         verbose_name_plural = "Produits"
 
     def __str__(self):
-        return f"[{self.code_product}] {self.name} - {self.unit_price} €"
+        compte_str = f" [{self.account.code}]" if self.account else ""
+        return f"[{self.code_product}]{compte_str} {self.name} - {self.unit_price} €"
 
     def get_absolute_url(self):
-        return reverse('compta:product_update', kwargs={'pk':self.pk})
+        return reverse('compta:product_update', kwargs={'pk': self.pk})
 
     def save(self, asso=None, *args, **kwargs):
         if not self.code_product:
@@ -416,20 +480,18 @@ class Product(models.Model):
             annee_en_cours = timezone.now().year
             prefixe = f"P-{slugify_pcat_mini(self.asso.nom[:5])}-{annee_en_cours}-"
 
-            # Utilisation d'une transaction atomique pour éviter deux reçus avec le même numéro
             with transaction.atomic():
-                derniere = Product.objects.select_for_update().filter(asso=self.asso,
+                derniere = Product.objects.select_for_update().filter(
+                    asso=self.asso,
                     code_product__startswith=prefixe
                 ).order_by('id').last()
 
                 if derniere:
-                    # Extraction du dernier numéro séquentiel
                     dernier_numero = int(derniere.code_product.split('-')[-1])
                     nouveau_numero = dernier_numero + 1
                 else:
                     nouveau_numero = 1
 
-                # Formatage du numéro sur 5 chiffres (ex: 00001)
                 self.code_product = f"{prefixe}{nouveau_numero:05d}"
 
         super().save(*args, **kwargs)
@@ -437,13 +499,12 @@ class Product(models.Model):
 
 class AssoInfo(models.Model):
     name = models.CharField(max_length=255, verbose_name="Nom / Raison sociale")
-    #abreviation = models.CharField(max_length=3, verbose_name="Abreviation (3 lettres sans espaces)")
     siret = models.CharField(max_length=20, verbose_name="SIRET")
     iban = models.CharField(max_length=38, verbose_name="IBAN")
     bic = models.CharField(max_length=11, verbose_name="BIC")
     is_default = models.BooleanField(default=False, verbose_name="Vendeur par défaut")
     asso = models.ForeignKey(Asso, on_delete=models.SET_NULL, null=True)
-    adresse = models.TextField(max_length=255, null=True,)
+    adresse = models.TextField(max_length=255, null=True)
 
     class Meta:
         verbose_name = "Vendeur"
@@ -456,7 +517,8 @@ class AssoInfo(models.Model):
         return f"{self.name} ({self.siret})"
 
     def get_absolute_url(self):
-        return reverse('compta:asso_info_update', kwargs={'pk':self.pk})
+        return reverse('compta:asso_info_update', kwargs={'pk': self.pk})
+
 
 class Facture(models.Model):
     number = models.CharField(max_length=50, unique=True, verbose_name="Numéro de facture")
@@ -464,17 +526,13 @@ class Facture(models.Model):
     created_at = models.DateField(auto_now_add=True, verbose_name="Date d'émission")
     date_echeance = models.DateField(verbose_name="Date d'échéance")
 
-    # Informations du Vendeur (mémorisées par facture)
-    # Association au modèle AssoInfo
-    asso_info = models.ForeignKey(AssoInfo, on_delete=models.PROTECT, related_name="documents", verbose_name="AssoInfo", null=False, )
+    asso_info = models.ForeignKey(AssoInfo, on_delete=models.PROTECT, related_name="documents", verbose_name="AssoInfo", null=False)
     projet = models.ForeignKey(Projet, on_delete=models.CASCADE, related_name='facture_emise', blank=True, null=True)
 
     document_type = models.CharField(max_length=10, choices=DocumentType.choices, default=DocumentType.FACTURE)
     status = models.CharField(max_length=10, choices=DocumentStatus.choices, default=DocumentStatus.DRAFT)
     is_archived = models.BooleanField(default=False)
     facture_link = models.CharField(max_length=100, blank=True)
-
-    asso = models.ForeignKey(Asso, on_delete=models.SET_NULL, null=True)
 
     class Meta:
         verbose_name = "Facture"
@@ -484,14 +542,10 @@ class Facture(models.Model):
         return f"Facture {self.number} - {self.client.name}"
 
     def get_absolute_url(self):
-        return reverse('compta:document_detail', kwargs={'pk':self.pk})
+        return reverse('compta:document_detail', kwargs={'pk': self.pk})
 
     def get_update_url(self):
-        return reverse('compta:document_update', kwargs={'pk':self.pk})
-
-    # @property
-    # def get_document_typedisplay(self):
-    #     return "tititit" #self.get_document_type_display
+        return reverse('compta:document_update', kwargs={'pk': self.pk})
 
     @property
     def total_ht(self):
@@ -499,7 +553,6 @@ class Facture(models.Model):
 
     @property
     def total_ttc(self):
-        # Franchise en base de TVA : HT == TTC
         return self.total_ht
 
     def save(self, asso_info=None, doc_type=None, *args, **kwargs):
@@ -511,32 +564,48 @@ class Facture(models.Model):
             annee_en_cours = timezone.now().year
             prefixe = f"{pre_prefixe}-{slugify_pcat_mini(self.asso.nom[:5])}-{annee_en_cours}-"
 
-            # Utilisation d'une transaction atomique pour éviter deux reçus avec le même numéro
             with transaction.atomic():
-                derniere = Facture.objects.select_for_update().filter(asso=self.asso,
-                    number__startswith=prefixe).order_by('id').last()
+                derniere = Facture.objects.select_for_update().filter(
+                    asso=self.asso,
+                    number__startswith=prefixe
+                ).order_by('id').last()
 
                 if derniere:
-                    # Extraction du dernier numéro séquentiel
                     dernier_numero = int(derniere.number.split('-')[-1])
                     nouveau_numero = dernier_numero + 1
                 else:
                     nouveau_numero = 1
 
-                # Formatage du numéro sur 5 chiffres (ex: 00001)
                 self.number = f"{prefixe}{nouveau_numero:05d}"
 
         super().save(*args, **kwargs)
 
+
 class FactureItem(models.Model):
     facture = models.ForeignKey(Facture, on_delete=models.CASCADE, related_name="items")
     product = models.ForeignKey(Product, on_delete=models.PROTECT, verbose_name="Produit")
+    account = models.ForeignKey(
+        Account,
+        on_delete=models.PROTECT,
+        related_name="facture_items",
+        verbose_name="Compte de produit",
+        #limit_choices_to={"is_active": True, "direction": "RECETTE"},
+        blank=True,
+        null=True,
+    )
     quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)], verbose_name="Quantité")
     unit_price = models.DecimalField(
         max_digits=10,
         decimal_places=2,
         verbose_name="Prix unitaire HT appliqué"
     )
+
+    def save(self, *args, **kwargs):
+        if not self.unit_price and self.product_id:
+            self.unit_price = self.product.unit_price
+        if not self.account_id and self.product_id and self.product.account_id:
+            self.account = self.product.account
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"Facture {self.facture.number} - {self.product.name} - {self.quantity} - {self.total_ht} euros"
@@ -545,11 +614,6 @@ class FactureItem(models.Model):
         verbose_name = "Ligne de facture"
         verbose_name_plural = "Lignes de facture"
 
-    def save(self, *args, **kwargs):
-        # Utiliser automatiquement le prix actuel du produit si non spécifié
-        if not self.unit_price:
-            self.unit_price = float(self.product.unit_price)
-        super().save(*args, **kwargs)
 
     @property
     def total_ht(self):
@@ -570,6 +634,15 @@ class RecuFiscal(models.Model):
     montant = models.DecimalField(max_digits=10, decimal_places=2)
     date = models.DateField()
     type_versement = models.CharField(max_length=10, choices=TYPE_CHOICES, default='DON')
+    account = models.ForeignKey(
+        Account,
+        on_delete=models.PROTECT,
+        related_name="recus_fiscaux",
+        verbose_name="Compte comptable",
+        limit_choices_to={"is_active": True, "direction": "RECETTE"},
+        blank=True,
+        null=True,
+    )
     numero_recu = models.CharField(max_length=20, unique=True)
     description = models.TextField(blank=True, verbose_name="Description")
 
@@ -577,28 +650,26 @@ class RecuFiscal(models.Model):
         return f"Reçu n°{self.numero_recu} - {self.nom_donateur}"
 
     def get_absolute_url(self):
-        return reverse('compta:recu_detail', kwargs={'pk':self.pk})
+        return reverse('compta:recu_detail', kwargs={'pk': self.pk})
 
-    def save(self, asso, *args, **kwargs):
+    def save(self, asso=None, *args, **kwargs):
         if not self.numero_recu:
             self.asso = asso
             annee_en_cours = timezone.now().year
             prefixe = f"RF-{slugify_pcat_mini(self.asso.nom[:5])}-{annee_en_cours}-"
 
-            # Utilisation d'une transaction atomique pour éviter deux reçus avec le même numéro
             with transaction.atomic():
-                dernier_recu = RecuFiscal.objects.select_for_update().filter(asso=self.asso,
+                dernier_recu = RecuFiscal.objects.select_for_update().filter(
+                    asso=self.asso,
                     numero_recu__startswith=prefixe
                 ).order_by('id').last()
 
                 if dernier_recu:
-                    # Extraction du dernier numéro séquentiel
                     dernier_numero = int(dernier_recu.numero_recu.split('-')[-1])
                     nouveau_numero = dernier_numero + 1
                 else:
                     nouveau_numero = 1
 
-                # Formatage du numéro sur 5 chiffres (ex: 00001)
                 self.numero_recu = f"{prefixe}{nouveau_numero:05d}"
 
         super().save(*args, **kwargs)
@@ -618,8 +689,17 @@ class FactureRecue(models.Model):
     statut = models.CharField(max_length=10, choices=FactureRecueStatus.choices, default=FactureRecueStatus.RECUE)
     is_archived = models.BooleanField(default=False)
     asso = models.ForeignKey(Asso, on_delete=models.SET_NULL, null=True)
-    doc = models.FileField(verbose_name='Facture Reçue', upload_to=facturerecue_get_upload_path, )
+    doc = models.FileField(verbose_name='Facture Reçue', upload_to=facturerecue_get_upload_path)
     montant = models.DecimalField(max_digits=10, decimal_places=2)
+    account = models.ForeignKey(
+        Account,
+        on_delete=models.PROTECT,
+        related_name="factures_recues",
+        verbose_name="Catégorie / Compte de charge",
+        limit_choices_to={"is_active": True, "direction": "DEPENSE"},
+        blank=True,
+        null=True,
+    )
 
     class Meta:
         verbose_name = "Facture Reçue"
@@ -629,7 +709,334 @@ class FactureRecue(models.Model):
         return f"Facture reçue {self.titre} - {self.identifiant}"
 
     def get_download_url(self):
-        return reverse("compta:download_facturerecue", kwargs={"pk":self.pk})
+        return reverse("compta:download_facturerecue", kwargs={"pk": self.pk})
 
     def get_update_url(self):
-        return reverse('compta:facturerecue_update', kwargs={'pk':self.pk})
+        return reverse('compta:facturerecue_update', kwargs={'pk': self.pk})
+
+
+class BilanComptableGlobal:
+    """Agrégateur comptable global par compte PCG unifié (Option 2) pour un BudgetCercle."""
+
+    def __init__(self, budget_cercle, annee=None, inclure_recus_fiscaux=False):
+        self.budget_cercle = budget_cercle
+        self.annee = annee
+        self.inclure_recus_fiscaux = inclure_recus_fiscaux
+
+        self.budgets_projets = list(
+            budget_cercle.budgetprojets.select_related("projet", "projet__asso").all()
+        )
+        self.budget_ids = [bp.id for bp in self.budgets_projets]
+        self.projet_ids = list({bp.projet_id for bp in self.budgets_projets if bp.projet_id})
+        self.budgets_globaux_par_projet = {
+            bp.projet_id: bp
+            for bp in self.budgets_projets
+            if bp.budget_global_projet and bp.projet_id
+        }
+
+    @staticmethod
+    def _to_decimal(val):
+        if val is None:
+            return Decimal("0.00")
+        return val if isinstance(val, Decimal) else Decimal(str(val))
+
+    def _filtre_annee(self, field_name):
+        if not self.annee:
+            return Q()
+        return Q(**{f"{field_name}__year": self.annee})
+
+    @staticmethod
+    def _determiner_nature(code):
+        if not code or not code[0].isdigit():
+            return "AUTRE"
+        if code.startswith("7"):
+            return "PRODUIT"
+        if code.startswith("6"):
+            return "CHARGE"
+        if code.startswith("87"):
+            return "CONTRIBUTION_PRODUIT"
+        if code.startswith("86"):
+            return "CONTRIBUTION_CHARGE"
+        return "AUTRE"
+
+    def _init_comptes_map(self):
+        comptes = {}
+        for acc in Account.objects.all().order_by("code"):
+            comptes[acc.code] = {
+                "account_id": acc.id,
+                "code": acc.code,
+                "label": acc.label,
+                "help_text": acc.help_text,
+                "classe": acc.code[0] if acc.code and acc.code[0].isdigit() else "",
+                "nature": self._determiner_nature(acc.code),
+                "total_transactions": Decimal("0.00"),
+                "total_factures_recues": Decimal("0.00"),
+                "total_factures_emises": Decimal("0.00"),
+                "total_ndf": Decimal("0.00"),
+                "total_defraiements": Decimal("0.00"),
+                "total_recus_fiscaux": Decimal("0.00"),
+                "total_general": Decimal("0.00"),
+            }
+        return comptes
+
+    def _get_or_create_entry(self, comptes, code, label=None, simple_label=None, account_id=None):
+        key = code or "NON_VENTILE"
+        if key not in comptes:
+            default_label = "Non ventilé (sans compte PCG)" if key == "NON_VENTILE" else (label or "Compte inconnu")
+            comptes[key] = {
+                "account_id": account_id,
+                "code": key,
+                "label": default_label,
+                "simple_label": simple_label or default_label,
+                "help_text": "",
+                "classe": key[0] if key and key[0].isdigit() else "",
+                "nature": self._determiner_nature(key),
+                "total_transactions": Decimal("0.00"),
+                "total_factures_recues": Decimal("0.00"),
+                "total_factures_emises": Decimal("0.00"),
+                "total_ndf": Decimal("0.00"),
+                "total_defraiements": Decimal("0.00"),
+                "total_recus_fiscaux": Decimal("0.00"),
+                "total_general": Decimal("0.00"),
+            }
+        return comptes[key]
+
+    def agreger_par_compte(self):
+        """Consolide toutes les sources comptables du cercle par code de compte PCG."""
+        from defraiement.models import NoteDeFrais, Reunion
+
+        comptes = self._init_comptes_map()
+        account_fields = ("account_id", "account__code", "account__label", "account__simple_label")
+
+        # 1. Transactions directes (hors transferts inter-budgets)
+        tx_qs = (
+            Transaction.objects.filter(self._filtre_annee("date"), budget__projet__asso=self.budget_cercle.cercle.asso,  budget_id__in=self.budget_ids)
+            .exclude(type_transaction="TRANSFERT")
+            .values(*account_fields)
+            .annotate(total=Sum("montant"))
+        )
+        for row in tx_qs:
+            entry = self._get_or_create_entry(
+                comptes,
+                row["account__code"],
+                row["account__label"],
+                row["account__simple_label"],
+                row["account_id"],
+            )
+            entry["total_transactions"] += self._to_decimal(row["total"])
+
+        # 2. Factures reçues (hors annulées)
+        fr_qs = (
+            FactureRecue.objects.filter(self._filtre_annee("date_echeance"), asso=self.budget_cercle.cercle.asso, projet_id__in=self.projet_ids)
+            .exclude(statut=FactureRecueStatus.ANNULEE)
+            .values(*account_fields)
+            .annotate(total=Sum("montant"))
+        )
+        for row in fr_qs:
+            entry = self._get_or_create_entry(
+                comptes,
+                row["account__code"],
+                row["account__label"],
+                row["account__simple_label"],
+                row["account_id"],
+            )
+            entry["total_factures_recues"] += self._to_decimal(row["total"])
+
+        # 3. Lignes de factures émises (hors brouillons et refusées)
+        fi_qs = (
+            FactureItem.objects.filter(
+                self._filtre_annee("facture__date_echeance"),
+                facture__asso_info__asso=self.budget_cercle.cercle.asso,
+                facture__projet_id__in=self.projet_ids,
+            )
+            .exclude(facture__status__in=[DocumentStatus.DRAFT, DocumentStatus.REJECTED])
+            .values(*account_fields)
+            .annotate(total=Sum(F("quantity") * F("unit_price")))
+        )
+        for row in fi_qs:
+            entry = self._get_or_create_entry(
+                comptes,
+                row["account__code"],
+                row["account__label"],
+                row["account__simple_label"],
+                row["account_id"],
+            )
+            entry["total_factures_emises"] += self._to_decimal(row["total"])
+
+        # 4. Notes de frais (uniquement sur les projets ayant un budget_global_projet)
+        projets_globaux_ids = list(self.budgets_globaux_par_projet.keys())
+        if projets_globaux_ids:
+            ndf_qs = (
+                NoteDeFrais.objects.filter(
+                    self._filtre_annee("date_note"),
+                    asso=self.budget_cercle.cercle.asso,
+                    projet_id__in=projets_globaux_ids,
+                )
+                .values(*account_fields)
+                .annotate(total=Sum("montant"))
+            )
+            for row in ndf_qs:
+                entry = self._get_or_create_entry(
+                    comptes,
+                    row["account__code"],
+                    row["account__label"],
+                    row["account__simple_label"],
+                    row["account_id"],
+                )
+                entry["total_ndf"] += self._to_decimal(row["total"])
+
+            # 5. Défraiements kilométriques (agrégés par projet et compte, multipliés par coef_km)
+            km_qs = (
+                Reunion.objects.filter(
+                    self._filtre_annee("start_time"),
+                    asso=self.budget_cercle.cercle.asso,
+                    projet_id__in=projets_globaux_ids,
+                )
+                .values("projet_id", *account_fields)
+                .annotate(total_km=Sum("distance_km"))
+            )
+            for row in km_qs:
+                bp = self.budgets_globaux_par_projet.get(row["projet_id"])
+                if not bp:
+                    continue
+                montant_km = (
+                    self._to_decimal(row["total_km"]) * self._to_decimal(bp.coef_km)
+                ).quantize(Decimal("0.01"))
+                code = row["account__code"] or "625"
+                entry = self._get_or_create_entry(
+                    comptes,
+                    code,
+                    row["account__label"] or "Déplacements, missions et réceptions",
+                    row["account__simple_label"],
+                    row["account_id"],
+                )
+                entry["total_defraiements"] += montant_km
+
+        # 6. Optionnel : Reçus fiscaux rattachés aux associations des projets du cercle
+        if self.inclure_recus_fiscaux:
+            asso_ids = list({
+                bp.projet.asso_id
+                for bp in self.budgets_projets
+                if bp.projet_id and bp.projet.asso_id
+            })
+            if asso_ids:
+                rf_qs = (
+                    RecuFiscal.objects.filter(
+                        self._filtre_annee("date"),
+                        asso_id__in=asso_ids,
+                    )
+                    .values(*account_fields)
+                    .annotate(total=Sum("montant"))
+                )
+                for row in rf_qs:
+                    entry = self._get_or_create_entry(
+                        comptes,
+                        row["account__code"],
+                        row["account__label"],
+                        row["account__simple_label"],
+                        row["account_id"],
+                    )
+                    entry["total_recus_fiscaux"] += self._to_decimal(row["total"])
+
+        # Calcul des totaux par ligne et tri par code PCG (NON_VENTILE en dernier)
+        resultat = {}
+        sorted_codes = sorted(comptes.keys(), key=lambda c: (c == "NON_VENTILE", c))
+        for code in sorted_codes:
+            entry = comptes[code]
+            entry["total_general"] = (
+                entry["total_transactions"]
+                + entry["total_factures_recues"]
+                + entry["total_factures_emises"]
+                + entry["total_ndf"]
+                + entry["total_defraiements"]
+                + entry["total_recus_fiscaux"]
+            )
+            if code != "NON_VENTILE" or entry["total_general"] != Decimal("0.00"):
+                resultat[code] = entry
+
+        return resultat
+
+    def _calculer_transferts_cercle(self):
+        """Calcule les transferts sortants/entrants du cercle (solde net = 0 si tous internes au cercle)."""
+        filtres = self._filtre_annee("date")
+        emis = (
+            Transaction.objects.filter(filtres, budget__projet__asso=self.budget_cercle.cercle.asso, type_transaction="TRANSFERT", budget_id__in=self.budget_ids)
+            .aggregate(total=Sum("montant"))["total"]
+        )
+        recus = (
+            Transaction.objects.filter(filtres, budget__projet__asso=self.budget_cercle.cercle.asso, type_transaction="TRANSFERT", budget_destination_id__in=self.budget_ids)
+            .aggregate(total=Sum("montant"))["total"]
+        )
+        emis_dec = self._to_decimal(emis)
+        recus_dec = self._to_decimal(recus)
+        return {
+            "transferts_emis": emis_dec,
+            "transferts_recus": recus_dec,
+            "transferts_nets": recus_dec - emis_dec,
+        }
+
+    def get_bilan_global(self):
+        """Retourne le bilan consolidé complet du BudgetCercle."""
+        comptes = self.agreger_par_compte()
+        transferts = self._calculer_transferts_cercle()
+
+        total_produits = sum(
+            (c["total_general"] for c in comptes.values() if c["nature"] == "PRODUIT"),
+            Decimal("0.00"),
+        )
+        total_charges = sum(
+            (c["total_general"] for c in comptes.values() if c["nature"] == "CHARGE"),
+            Decimal("0.00"),
+        )
+        total_contributions_86 = sum(
+            (c["total_general"] for c in comptes.values() if c["nature"] == "CONTRIBUTION_CHARGE"),
+            Decimal("0.00"),
+        )
+        total_contributions_87 = sum(
+            (c["total_general"] for c in comptes.values() if c["nature"] == "CONTRIBUTION_PRODUIT"),
+            Decimal("0.00"),
+        )
+        total_non_ventile = (
+            comptes["NON_VENTILE"]["total_general"] if "NON_VENTILE" in comptes else Decimal("0.00")
+        )
+
+        # Détail par budget de projet
+        detail_budgets = []
+        total_recettes_nonpayees = Decimal("0.00")
+        total_depenses_nonpayees = Decimal("0.00")
+
+        for bp in self.budgets_projets:
+            rec = self._to_decimal(bp.total_recettes(self.annee))
+            dep = self._to_decimal(bp.total_depenses(self.annee))
+            rec_np = self._to_decimal(bp.total_recettes_nonpayees(self.annee))
+            dep_np = self._to_decimal(bp.total_depenses_nonpayees(self.annee))
+
+            total_recettes_nonpayees += rec_np
+            total_depenses_nonpayees += dep_np
+
+            detail_budgets.append({
+                "budget_projet": bp,
+                "projet": bp.projet,
+                "recettes": rec,
+                "depenses": dep,
+                "solde": rec - dep,
+                "recettes_nonpayees": rec_np,
+                "depenses_nonpayees": dep_np,
+            })
+
+        return {
+            "annee": self.annee,
+            "par_compte": comptes,
+            "totaux": {
+                "total_recettes": total_produits,
+                "total_depenses": total_charges,
+                "resultat_net": total_produits - total_charges,
+                "contributions_volontaires_86": total_contributions_86,
+                "contributions_volontaires_87": total_contributions_87,
+                "non_ventile": total_non_ventile,
+                "recettes_nonpayees": total_recettes_nonpayees,
+                "depenses_nonpayees": total_depenses_nonpayees,
+                **transferts,
+            },
+            "par_budget_projet": detail_budgets,
+        }

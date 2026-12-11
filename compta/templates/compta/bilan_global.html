@@ -1,0 +1,200 @@
+{% extends 'compta/base_compta.html' %}
+
+{% block title %}Bilan comptable global — {{ budget_cercle.titre }}| {% endblock %}
+
+{% block content %}
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; margin: 2rem; color: #1f2937; background: #f9fafb; }
+        .container { max-width: 1140px; margin: 0 auto; }
+        .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
+        .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+        .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem 1.25rem; }
+        .card .label { font-size: 0.85rem; color: #6b7280; margin-bottom: 0.35rem; }
+        .card .value { font-size: 1.4rem; font-weight: 700; }
+        .positive { color: #047857; }
+        .negative { color: #b91c1c; }
+        .section { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 1.25rem; margin-bottom: 1.5rem; }
+        h2 { margin-top: 0; font-size: 1.15rem; border-bottom: 1px solid #f3f4f6; padding-bottom: 0.5rem; }
+        table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.92rem; }
+        th, td { text-align: left; padding: 0.55rem 0.65rem; border-bottom: 1px solid #e5e7eb; }
+        th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+        th { background: #f3f4f6; font-weight: 600; }
+        .muted { color: #6b7280; font-size: 0.85rem; }
+        .badge { display: inline-block; padding: 0.15rem 0.45rem; border-radius: 4px; font-size: 0.78rem; background: #eef2ff; color: #3730a3; }
+    </style>
+</head>
+<div class="container">
+    <div class="header">
+        <div>
+            <h1 style="margin: 0;">Bilan comptable global — {{ budget_cercle.titre }}</h1>
+            <p class="muted" style="margin: 0.25rem 0 0;">
+                {% if annee %}Exercice / Année : <strong>{{ annee }}</strong>{% else %}Toutes années confondues{% endif %}
+            </p>
+        </div>
+
+        <form method="get" style="display: flex; gap: 0.5rem; align-items: center;">
+            <label for="id_annee">Année :</label>
+            <select name="annee" id="id_annee" onchange="this.form.submit()">
+                <option value="">Toutes</option>
+                {% for a in annees_disponibles %}
+                    <option value="{{ a }}" {% if annee == a %}selected{% endif %}>{{ a }}</option>
+                {% endfor %}
+            </select>
+            {% if annee %}
+                <a href="?">Réinitialiser</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <!-- Cartes de synthèse -->
+    <div class="cards">
+        <div class="card">
+            <div class="label">Total Recettes / Produits (Classe 7)</div>
+            <div class="value positive">{{ totaux.total_recettes|floatformat:2 }} €</div>
+        </div>
+        <div class="card">
+            <div class="label">Total Dépenses / Charges (Classe 6 + frais)</div>
+            <div class="value negative">{{ totaux.total_depenses|floatformat:2 }} €</div>
+            <div class="muted">
+                Dont défraiements km : {{ totaux.defraiements_km|floatformat:2 }} € · NDF : {{ totaux.notes_de_frais|floatformat:2 }} €
+            </div>
+        </div>
+        <div class="card">
+            <div class="label">Résultat net</div>
+            <div class="value {% if totaux.resultat_net >= 0 %}positive{% else %}negative{% endif %}">
+                {{ totaux.resultat_net|floatformat:2 }} €
+            </div>
+        </div>
+        <div class="card">
+            <div class="label">Contributions volontaires (86 / 87)</div>
+            <div class="value">{{ totaux.contributions_volontaires_87|floatformat:2 }} € <span class="muted">/ {{ totaux.contributions_volontaires_86|floatformat:2 }} €</span></div>
+            <div class="muted">Hors résultat financier (ressources / emplois)</div>
+        </div>
+    </div>
+
+    <!-- Produits (Classe 7) -->
+    <div class="section">
+        <h2>Produits / Recettes par compte comptable</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Compte</th>
+                    <th>Libellé</th>
+                    <th class="num">Transactions</th>
+                    <th class="num">Factures émises</th>
+                    <th class="num">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ligne in lignes_produits %}
+                    <tr>
+                        <td><span class="badge">{{ ligne.code }}</span></td>
+                        <td>{{ ligne.label }}</td>
+                        <td class="num">{{ ligne.total_transactions|floatformat:2 }} €</td>
+                        <td class="num">{{ ligne.total_factures_emises|floatformat:2 }} €</td>
+                        <td class="num"><strong>{{ ligne.total_general|floatformat:2 }} €</strong></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5" class="muted">Aucun produit enregistré sur la période.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Charges (Classe 6) -->
+    <div class="section">
+        <h2>Charges / Dépenses par compte comptable</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Compte</th>
+                    <th>Libellé</th>
+                    <th class="num">Transactions</th>
+                    <th class="num">Factures reçues</th>
+                    <th class="num">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ligne in lignes_charges %}
+                    <tr>
+                        <td><span class="badge">{{ ligne.code }}</span></td>
+                        <td>{{ ligne.label }}</td>
+                        <td class="num">{{ ligne.total_transactions|floatformat:2 }} €</td>
+                        <td class="num">{{ ligne.total_factures_recues|floatformat:2 }} €</td>
+                        <td class="num"><strong>{{ ligne.total_general|floatformat:2 }} €</strong></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5" class="muted">Aucune charge enregistrée sur la période.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Contributions volontaires & Autres comptes -->
+    {% if lignes_contributions or lignes_autres %}
+    <div class="section">
+        <h2>Contributions volontaires en nature (86 / 87) et autres comptes</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Compte</th>
+                    <th>Libellé</th>
+                    <th>Nature</th>
+                    <th class="num">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ligne in lignes_contributions %}
+                    <tr>
+                        <td><span class="badge">{{ ligne.code }}</span></td>
+                        <td>{{ ligne.label }}</td>
+                        <td>{{ ligne.nature }}</td>
+                        <td class="num"><strong>{{ ligne.total_general|floatformat:2 }} €</strong></td>
+                    </tr>
+                {% endfor %}
+                {% for ligne in lignes_autres %}
+                    <tr>
+                        <td><span class="badge">{{ ligne.code }}</span></td>
+                        <td>{{ ligne.label }}</td>
+                        <td>{{ ligne.nature }}</td>
+                        <td class="num"><strong>{{ ligne.total_general|floatformat:2 }} €</strong></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+
+    <!-- Détail par budget de projet -->
+    <div class="section">
+        <h2>Détail par budget de projet</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Budget projet</th>
+                    <th>Projet</th>
+                    <th class="num">Recettes</th>
+                    <th class="num">Dépenses</th>
+                    <th class="num">Solde</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in par_budget_projet %}
+                    <tr>
+                        <td><a href="{{ row.budget_projet.get_absolute_url }}">{{ row.budget_projet.titre }}</a></td>
+                        <td>{{ row.projet.titre }}</td>
+                        <td class="num positive">{{ row.recettes|floatformat:2 }} €</td>
+                        <td class="num negative">{{ row.depenses|floatformat:2 }} €</td>
+                        <td class="num"><strong>{{ row.solde|floatformat:2 }} €</strong></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5" class="muted">Aucun budget projet rattaché.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+
+{% endblock %}

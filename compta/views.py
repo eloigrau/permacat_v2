@@ -202,7 +202,7 @@ class FactureListView(TestMembreAssoMixin, ListView):
 
     def get_queryset(self):
         # Filtre les factures non archivées
-        return Facture.objects.filter(asso=self.asso).order_by("-document_type", "-number")
+        return Facture.objects.filter(projet__asso=self.asso).order_by("-document_type", "-number")
 
 
 class DevisListView(TestMembreAssoMixin, ListView):
@@ -212,7 +212,7 @@ class DevisListView(TestMembreAssoMixin, ListView):
 
     def get_queryset(self):
         # Filtre les devis non archivés
-        return Facture.objects.filter(is_archived=False, document_type=DocumentType.DEVIS)
+        return Facture.objects.filter(projet__asso=self.asso, is_archived=False, document_type=DocumentType.DEVIS)
 
 
 class ArchivedDocumentListView(TestMembreAssoMixin, ListView):
@@ -221,7 +221,7 @@ class ArchivedDocumentListView(TestMembreAssoMixin, ListView):
     context_object_name = 'documents'
 
     def get_queryset(self):
-        return Facture.objects.filter(is_archived=True)
+        return Facture.objects.filter(projet__asso=self.asso, is_archived=True)
 
 
 class DocumentDetailView(TestMembreAssoMixin, DetailView):
@@ -776,3 +776,66 @@ def operations_globales_par_annee(request, annee=None):
         'defraiements_budgets_total':defraiements_budgets_total
     }
     return render(request, 'compta/detail_operations.html', context)
+
+
+@login_required
+def bilan_global_view(request, budget_cercle_id):
+    budget_cercle = get_object_or_404(BudgetCercle, pk=budget_cercle_id)
+
+    if not "asso_slug" in request.session:
+        return redirect("dashboard:choisirCollectif")
+
+    asso = Asso.objects.get(slug=request.session["asso_slug"])
+    if not testIsMembreAsso_bool(request, asso.slug):
+        return HttpResponseForbidden("Désolé, vous n'avez pas l'autorisation ")
+
+    # Récupération optionnelle de l'année (?annee=2026)
+    annee_param = request.GET.get("annee")
+    annee = int(annee_param) if annee_param and annee_param.isdigit() else None
+
+    bilan = budget_cercle.get_bilan_global(annee=annee)
+
+    # Listes filtrées pour l'affichage tabulaire dans le template
+    lignes_produits = [
+        ligne for ligne in bilan["par_compte"].values()
+        if ligne["nature"] == "PRODUIT" and ligne["total_general"] != 0
+    ]
+    lignes_charges = [
+        ligne for ligne in bilan["par_compte"].values()
+        if ligne["nature"] == "CHARGE" and ligne["total_general"] != 0
+    ]
+    lignes_contributions = [
+        ligne for ligne in bilan["par_compte"].values()
+        if ligne["nature"] in ("CONTRIBUTION_PRODUIT", "CONTRIBUTION_CHARGE") and ligne["total_general"] != 0
+    ]
+    lignes_autres = [
+        ligne for ligne in bilan["par_compte"].values()
+        if ligne["nature"] == "AUTRE" and ligne["total_general"] != 0
+    ]
+
+    # Liste des années disponibles pour le sélecteur
+    annees_disponibles = sorted(
+        {
+            d.year for d in budget_cercle.budgetprojets.values_list("transactions__date", flat=True) if d
+        }
+        | {
+            d.year for d in budget_cercle.budgetprojets.values_list("projet__facture_recue__date_echeance", flat=True) if d
+        },
+        reverse=True,
+    )
+
+    context = {
+        "budget_cercle": budget_cercle,
+        "annee": annee,
+        "annees_disponibles": annees_disponibles,
+        "bilan": bilan,
+        "totaux": bilan["totaux"],
+        "lignes_produits": lignes_produits,
+        "lignes_charges": lignes_charges,
+        "lignes_contributions": lignes_contributions,
+        "lignes_autres": lignes_autres,
+        "par_budget_projet": bilan["par_budget_projet"],
+    }
+    return render(request, "compta/bilan_global.html", context)
+
+

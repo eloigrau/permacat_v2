@@ -38,6 +38,9 @@ Tableau de Bord - Compta {{request.session.asso_slug | getNomGroupeFromSlug}} |
             <span class="badge {% if cercle.solde >= 0 %}bg-success{% else %}bg-danger{% endif %} fs-6">
                 Solde : {{ cercle.solde|floatformat:2 }} €
             </span>
+            <a class="nav-link btn btn-warning btn-sm text-white px-3" href="{% url 'compta:bilan_global' cercle.id %}">
+                Bilan Global {{cercle}}
+            </a>
         </div>
         <div class="card-body">
             <p class="text-muted mb-3">{{ cercle.description|default:"Aucune description." }}</p>

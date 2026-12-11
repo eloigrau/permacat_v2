@@ -7,6 +7,7 @@ from blog.models import Projet, Profil
 from .models import Choix, ParticipantReunion, Reunion, Distance_ParticipantReunion, NoteDeFrais, get_typereunion
 from bourseLibre.utils import slugify_pcat
 from adherents.models import Adherent
+from compta.models import Account
 #from datetime import datetime
 
 class DateInput(forms.DateInput):
@@ -35,7 +36,8 @@ class ReunionForm(forms.ModelForm):
 
         #elif self.instance.pk:
         #    self.fields["projet"].choices = ("0", "Global")
-
+        self.fields['account'].required = False
+        self.fields['account'].queryset = Account.objects.all().order_by("code")
 
     def save(self, userProfile):
         instance = super(ReunionForm, self).save(commit=False)
@@ -77,6 +79,7 @@ class ReunionDupliquerForm(forms.ModelForm):
         self.fields['projet'].initial = reunion.projet
         self.fields['titre'].initial = reunion.titre
         self.fields['description'].initial = reunion.description
+        self.fields['start_time'].initial = reunion.start_time
         self.fields['start_time'].initial = reunion.start_time
 
     def save(self, userProfil, reunion):
@@ -227,9 +230,12 @@ class NoteDeFrais_form(forms.ModelForm):
             self.fields['projet'].choices = [(p.id, p.titre + " (Cercle " + str(p.cercle) + ")") for p in
                                              Projet.objects.filter(asso__slug=asso_slug, estArchive=False).order_by("titre")]
 
+        self.fields['account'].required = False
+        self.fields['account'].queryset = Account.objects.all().order_by("code")
+
     class Meta:
         model = NoteDeFrais
-        fields = ['titre', 'participant', 'date_note', 'montant', 'projet', 'categorie', 'moyen', 'detail' ]
+        fields = ['titre', 'participant', 'date_note', 'montant', 'projet', 'categorie', 'moyen', 'account', 'detail' ]
 
 
         widgets = {
@@ -238,6 +244,9 @@ class NoteDeFrais_form(forms.ModelForm):
                                                'type': 'date'
                                             }),
             'detail': SummernoteWidget(),
+            'projet': forms.Select(attrs={'class': 'form-select'}),
+            'montant': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
+            'account': forms.Select(attrs={'class': 'form-select'}),
         }
 
 class NoteDeFrais_update_form(forms.ModelForm):
@@ -247,10 +256,12 @@ class NoteDeFrais_update_form(forms.ModelForm):
     def __init__(self, asso_slug, *args, **kwargs):
         super(NoteDeFrais_update_form, self).__init__(*args, **kwargs)
         self.fields['participant'].choices = [("", "---------"), ] + [(x.id, x.nom) for x in ParticipantReunion.objects.filter(asso__slug=asso_slug).order_by('nom')]
+        self.fields['account'].required = False
+        self.fields['account'].queryset = Account.objects.all().order_by("code")
 
     class Meta:
         model = NoteDeFrais
-        fields = ['titre', 'participant', 'date_note', 'montant', 'projet', 'categorie', 'moyen', 'detail', 'estArchive' ]
+        fields = ['titre', 'participant', 'date_note', 'montant', 'categorie', 'moyen', 'account', 'detail', 'estArchive' ]
 
         widgets = {
             'date_note':  forms.DateInput(format=('%Y-%m-%d'),

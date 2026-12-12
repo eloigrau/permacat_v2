@@ -732,7 +732,7 @@ def operations_globales_par_annee(request, annee=None):
             )
     }
 
-    factures_emises = Facture.objects.exclude(Q(status='REJECTED')|Q(status='DRAFT')).filter(asso=asso, date_echeance__year=annee, ).annotate(
+    factures_emises = Facture.objects.exclude(Q(status='REJECTED')|Q(status='DRAFT')).filter(asso_info__asso=asso, date_echeance__year=annee, ).annotate(
             total=Sum(ExpressionWrapper(
             F('items__unit_price') * F('items__quantity'),
             output_field=DecimalField())),

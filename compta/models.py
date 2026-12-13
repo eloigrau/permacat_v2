@@ -166,7 +166,7 @@ class BudgetProjet(models.Model):
                 raise ValidationError("Il ne peut y avoir qu'un seul budget global pour le collectif " + str(self.projet) + " ( " + str(b) + " )")
 
         if self.projet and self.budget_global_projet:
-            b = BudgetProjet.objects.exclude(projet=self.projet).filter(projet=self.projet, budget_global_projet=True)
+            b = BudgetProjet.objects.filter(projet=self.projet, budget_global_projet=True)
             if b.exists():
                 raise ValidationError("Il ne peut y avoir qu'un seul budget global pour le projet " + str(self.projet) + " ( " + str(b) + " )")
 
@@ -183,10 +183,13 @@ class BudgetProjet(models.Model):
 
     def get_factures_recues(self, annee=None):
         if not hasattr(self, 'facturesrecues'):
-            if annee:
-                self.facturesrecues = self.projet.facture_recue.exclude(statut='ANNULEE').filter(date_echeance__year=annee)
+            if self.budget_global_projet:
+                if annee:
+                    self.facturesrecues = self.projet.facture_recue.exclude(statut='ANNULEE').filter(date_echeance__year=annee)
+                else:
+                    self.facturesrecues = self.projet.facture_recue.exclude(statut='ANNULEE')
             else:
-                self.facturesrecues = self.projet.facture_recue.exclude(statut='ANNULEE')
+                self.facturesrecues = self.projet.facture_recue.none()
             self.facturesrecues_total = self.facturesrecues.aggregate(total=Sum('montant'))["total"] or 0.0
         return self.facturesrecues
 
@@ -203,7 +206,7 @@ class BudgetProjet(models.Model):
 
     def get_factures_emises(self, annee=None):
         if not hasattr(self, 'facturesemises'):
-            if not self.projet:
+            if not self.projet or not self.budget_global_projet:
                 self.facturesemises = Facture.objects.none()
             else:
                 if annee:
@@ -714,9 +717,338 @@ class FactureRecue(models.Model):
     def get_update_url(self):
         return reverse('compta:facturerecue_update', kwargs={'pk': self.pk})
 
+#
+# class BilanComptableGlobal:
+#     """Agrégateur comptable global par compte PCG unifié (Option 2) pour un BudgetCercle."""
+#
+#     def __init__(self, budget_cercle, annee=None, inclure_recus_fiscaux=False):
+#         self.budget_cercle = budget_cercle
+#         self.annee = annee
+#         self.inclure_recus_fiscaux = inclure_recus_fiscaux
+#
+#         self.budgets_projets = list(
+#             budget_cercle.budgetprojets.select_related("projet", "projet__asso").all()
+#         )
+#         self.budget_ids = [bp.id for bp in self.budgets_projets]
+#         self.projet_ids = list({bp.projet_id for bp in self.budgets_projets if bp.projet_id})
+#         self.budgets_globaux_par_projet = {
+#             bp.projet_id: bp
+#             for bp in self.budgets_projets
+#             if bp.budget_global_projet and bp.projet_id
+#         }
+#
+#     @staticmethod
+#     def _to_decimal(val):
+#         if val is None:
+#             return Decimal("0.00")
+#         return val if isinstance(val, Decimal) else Decimal(str(val))
+#
+#     def _filtre_annee(self, field_name):
+#         if not self.annee:
+#             return Q()
+#         return Q(**{f"{field_name}__year": self.annee})
+#
+#     @staticmethod
+#     def _determiner_nature(code):
+#         if not code or not code[0].isdigit():
+#             return "AUTRE"
+#         if code.startswith("7"):
+#             return "PRODUIT"
+#         if code.startswith("6"):
+#             return "CHARGE"
+#         if code.startswith("87"):
+#             return "CONTRIBUTION_PRODUIT"
+#         if code.startswith("86"):
+#             return "CONTRIBUTION_CHARGE"
+#         return "AUTRE"
+#
+#     def _init_comptes_map(self):
+#         comptes = {}
+#         for acc in Account.objects.all().order_by("code"):
+#             comptes[acc.code] = {
+#                 "account_id": acc.id,
+#                 "code": acc.code,
+#                 "label": acc.label,
+#                 "help_text": acc.help_text,
+#                 "classe": acc.code[0] if acc.code and acc.code[0].isdigit() else "",
+#                 "nature": self._determiner_nature(acc.code),
+#                 "total_transactions": Decimal("0.00"),
+#                 "total_factures_recues": Decimal("0.00"),
+#                 "total_factures_emises": Decimal("0.00"),
+#                 "total_ndf": Decimal("0.00"),
+#                 "total_defraiements": Decimal("0.00"),
+#                 "total_recus_fiscaux": Decimal("0.00"),
+#                 "total_general": Decimal("0.00"),
+#             }
+#         return comptes
+#
+#     def _get_or_create_entry(self, comptes, code, label=None, simple_label=None, account_id=None):
+#         key = code or "NON_VENTILE"
+#         if key not in comptes:
+#             default_label = "Non ventilé (sans compte PCG)" if key == "NON_VENTILE" else (label or "Compte inconnu")
+#             comptes[key] = {
+#                 "account_id": account_id,
+#                 "code": key,
+#                 "label": default_label,
+#                 "simple_label": simple_label or default_label,
+#                 "help_text": "",
+#                 "classe": key[0] if key and key[0].isdigit() else "",
+#                 "nature": self._determiner_nature(key),
+#                 "total_transactions": Decimal("0.00"),
+#                 "total_factures_recues": Decimal("0.00"),
+#                 "total_factures_emises": Decimal("0.00"),
+#                 "total_ndf": Decimal("0.00"),
+#                 "total_defraiements": Decimal("0.00"),
+#                 "total_recus_fiscaux": Decimal("0.00"),
+#                 "total_general": Decimal("0.00"),
+#             }
+#         return comptes[key]
+#
+#     def agreger_par_compte(self):
+#         """Consolide toutes les sources comptables du cercle par code de compte PCG."""
+#         from defraiement.models import NoteDeFrais, Reunion
+#
+#         comptes = self._init_comptes_map()
+#         account_fields = ("account_id", "account__code", "account__label", "account__simple_label")
+#
+#         # 1. Transactions directes (hors transferts inter-budgets)
+#         tx_qs = (
+#             Transaction.objects.filter(self._filtre_annee("date"), budget__projet__asso=self.budget_cercle.cercle.asso,  budget_id__in=self.budget_ids)
+#             .exclude(type_transaction="TRANSFERT")
+#             .values(*account_fields)
+#             .annotate(total=Sum("montant"))
+#         )
+#         for row in tx_qs:
+#             entry = self._get_or_create_entry(
+#                 comptes,
+#                 row["account__code"],
+#                 row["account__label"],
+#                 row["account__simple_label"],
+#                 row["account_id"],
+#             )
+#             entry["total_transactions"] += self._to_decimal(row["total"])
+#
+#         # 2. Factures reçues (hors annulées)
+#         fr_qs = (
+#             FactureRecue.objects.filter(self._filtre_annee("date_echeance"), asso=self.budget_cercle.cercle.asso, projet_id__in=self.projet_ids)
+#             .exclude(statut=FactureRecueStatus.ANNULEE)
+#             .values(*account_fields)
+#             .annotate(total=Sum("montant"))
+#         )
+#         for row in fr_qs:
+#             entry = self._get_or_create_entry(
+#                 comptes,
+#                 row["account__code"],
+#                 row["account__label"],
+#                 row["account__simple_label"],
+#                 row["account_id"],
+#             )
+#             entry["total_factures_recues"] += self._to_decimal(row["total"])
+#
+#         # 3. Lignes de factures émises (hors brouillons et refusées)
+#         fi_qs = (
+#             FactureItem.objects.filter(
+#                 self._filtre_annee("facture__date_echeance"),
+#                 facture__asso_info__asso=self.budget_cercle.cercle.asso,
+#                 facture__projet_id__in=self.projet_ids,
+#             )
+#             .exclude(facture__status__in=[DocumentStatus.DRAFT, DocumentStatus.REJECTED])
+#             .values(*account_fields)
+#             .annotate(total=Sum(F("quantity") * F("unit_price")))
+#         )
+#         for row in fi_qs:
+#             entry = self._get_or_create_entry(
+#                 comptes,
+#                 row["account__code"],
+#                 row["account__label"],
+#                 row["account__simple_label"],
+#                 row["account_id"],
+#             )
+#             entry["total_factures_emises"] += self._to_decimal(row["total"])
+#
+#         # 4. Notes de frais (uniquement sur les projets ayant un budget_global_projet)
+#         projets_globaux_ids = list(self.budgets_globaux_par_projet.keys())
+#         if projets_globaux_ids:
+#             ndf_qs = (
+#                 NoteDeFrais.objects.filter(
+#                     self._filtre_annee("date_note"),
+#                     asso=self.budget_cercle.cercle.asso,
+#                     projet_id__in=projets_globaux_ids,
+#                 )
+#                 .values(*account_fields)
+#                 .annotate(total=Sum("montant"))
+#             )
+#             for row in ndf_qs:
+#                 entry = self._get_or_create_entry(
+#                     comptes,
+#                     row["account__code"],
+#                     row["account__label"],
+#                     row["account__simple_label"],
+#                     row["account_id"],
+#                 )
+#                 entry["total_ndf"] += self._to_decimal(row["total"])
+#
+#             # 5. Défraiements kilométriques (agrégés par projet et compte, multipliés par coef_km)
+#             km_qs = (
+#                 Reunion.objects.filter(
+#                     self._filtre_annee("start_time"),
+#                     asso=self.budget_cercle.cercle.asso,
+#                     projet_id__in=projets_globaux_ids,
+#                 )
+#                 .values("projet_id", *account_fields)
+#                 .annotate(total_km=Sum("distance_km"))
+#             )
+#             for row in km_qs:
+#                 bp = self.budgets_globaux_par_projet.get(row["projet_id"])
+#                 if not bp:
+#                     continue
+#                 montant_km = (
+#                     self._to_decimal(row["total_km"]) * self._to_decimal(bp.coef_km)
+#                 ).quantize(Decimal("0.01"))
+#                 code = row["account__code"] or "625"
+#                 entry = self._get_or_create_entry(
+#                     comptes,
+#                     code,
+#                     row["account__label"] or "Déplacements, missions et réceptions",
+#                     row["account__simple_label"],
+#                     row["account_id"],
+#                 )
+#                 entry["total_defraiements"] += montant_km
+#
+#         # 6. Optionnel : Reçus fiscaux rattachés aux associations des projets du cercle
+#         if self.inclure_recus_fiscaux:
+#             asso_ids = list({
+#                 bp.projet.asso_id
+#                 for bp in self.budgets_projets
+#                 if bp.projet_id and bp.projet.asso_id
+#             })
+#             if asso_ids:
+#                 rf_qs = (
+#                     RecuFiscal.objects.filter(
+#                         self._filtre_annee("date"),
+#                         asso_id__in=asso_ids,
+#                     )
+#                     .values(*account_fields)
+#                     .annotate(total=Sum("montant"))
+#                 )
+#                 for row in rf_qs:
+#                     entry = self._get_or_create_entry(
+#                         comptes,
+#                         row["account__code"],
+#                         row["account__label"],
+#                         row["account__simple_label"],
+#                         row["account_id"],
+#                     )
+#                     entry["total_recus_fiscaux"] += self._to_decimal(row["total"])
+#
+#         # Calcul des totaux par ligne et tri par code PCG (NON_VENTILE en dernier)
+#         resultat = {}
+#         sorted_codes = sorted(comptes.keys(), key=lambda c: (c == "NON_VENTILE", c))
+#         for code in sorted_codes:
+#             entry = comptes[code]
+#             entry["total_general"] = (
+#                 entry["total_transactions"]
+#                 + entry["total_factures_recues"]
+#                 + entry["total_factures_emises"]
+#                 + entry["total_ndf"]
+#                 + entry["total_defraiements"]
+#                 + entry["total_recus_fiscaux"]
+#             )
+#             if code != "NON_VENTILE" or entry["total_general"] != Decimal("0.00"):
+#                 resultat[code] = entry
+#
+#         return resultat
+#
+#     def _calculer_transferts_cercle(self):
+#         """Calcule les transferts sortants/entrants du cercle (solde net = 0 si tous internes au cercle)."""
+#         filtres = self._filtre_annee("date")
+#         emis = (
+#             Transaction.objects.filter(filtres, budget__projet__asso=self.budget_cercle.cercle.asso, type_transaction="TRANSFERT", budget_id__in=self.budget_ids)
+#             .aggregate(total=Sum("montant"))["total"]
+#         )
+#         recus = (
+#             Transaction.objects.filter(filtres, budget__projet__asso=self.budget_cercle.cercle.asso, type_transaction="TRANSFERT", budget_destination_id__in=self.budget_ids)
+#             .aggregate(total=Sum("montant"))["total"]
+#         )
+#         emis_dec = self._to_decimal(emis)
+#         recus_dec = self._to_decimal(recus)
+#         return {
+#             "transferts_emis": emis_dec,
+#             "transferts_recus": recus_dec,
+#             "transferts_nets": recus_dec - emis_dec,
+#         }
+#
+#     def get_bilan_global(self):
+#         """Retourne le bilan consolidé complet du BudgetCercle."""
+#         comptes = self.agreger_par_compte()
+#         transferts = self._calculer_transferts_cercle()
+#
+#         total_produits = sum(
+#             (c["total_general"] for c in comptes.values() if c["nature"] == "PRODUIT"),
+#             Decimal("0.00"),
+#         )
+#         total_charges = sum(
+#             (c["total_general"] for c in comptes.values() if c["nature"] == "CHARGE"),
+#             Decimal("0.00"),
+#         )
+#         total_contributions_86 = sum(
+#             (c["total_general"] for c in comptes.values() if c["nature"] == "CONTRIBUTION_CHARGE"),
+#             Decimal("0.00"),
+#         )
+#         total_contributions_87 = sum(
+#             (c["total_general"] for c in comptes.values() if c["nature"] == "CONTRIBUTION_PRODUIT"),
+#             Decimal("0.00"),
+#         )
+#         total_non_ventile = (
+#             comptes["NON_VENTILE"]["total_general"] if "NON_VENTILE" in comptes else Decimal("0.00")
+#         )
+#
+#         # Détail par budget de projet
+#         detail_budgets = []
+#         total_recettes_nonpayees = Decimal("0.00")
+#         total_depenses_nonpayees = Decimal("0.00")
+#
+#         for bp in self.budgets_projets:
+#             rec = self._to_decimal(bp.total_recettes(self.annee))
+#             dep = self._to_decimal(bp.total_depenses(self.annee))
+#             rec_np = self._to_decimal(bp.total_recettes_nonpayees(self.annee))
+#             dep_np = self._to_decimal(bp.total_depenses_nonpayees(self.annee))
+#
+#             total_recettes_nonpayees += rec_np
+#             total_depenses_nonpayees += dep_np
+#
+#             detail_budgets.append({
+#                 "budget_projet": bp,
+#                 "projet": bp.projet,
+#                 "recettes": rec,
+#                 "depenses": dep,
+#                 "solde": rec - dep,
+#                 "recettes_nonpayees": rec_np,
+#                 "depenses_nonpayees": dep_np,
+#             })
+#
+#         return {
+#             "annee": self.annee,
+#             "par_compte": comptes,
+#             "totaux": {
+#                 "total_recettes": total_produits,
+#                 "total_depenses": total_charges,
+#                 "resultat_net": total_produits - total_charges,
+#                 "contributions_volontaires_86": total_contributions_86,
+#                 "contributions_volontaires_87": total_contributions_87,
+#                 "non_ventile": total_non_ventile,
+#                 "recettes_nonpayees": total_recettes_nonpayees,
+#                 "depenses_nonpayees": total_depenses_nonpayees,
+#                 **transferts,
+#             },
+#             "par_budget_projet": detail_budgets,
+#         }
+
 
 class BilanComptableGlobal:
-    """Agrégateur comptable global par compte PCG unifié (Option 2) pour un BudgetCercle."""
+    """Agrégateur comptable global optimisé (requêtes SQL groupées) pour un BudgetCercle."""
+
+    ZERO = Decimal("0.00")
 
     def __init__(self, budget_cercle, annee=None, inclure_recus_fiscaux=False):
         self.budget_cercle = budget_cercle
@@ -734,19 +1066,19 @@ class BilanComptableGlobal:
             if bp.budget_global_projet and bp.projet_id
         }
 
-    @staticmethod
-    def _to_decimal(val):
+    @classmethod
+    def _d(cls, val):
         if val is None:
-            return Decimal("0.00")
+            return cls.ZERO
         return val if isinstance(val, Decimal) else Decimal(str(val))
 
-    def _filtre_annee(self, field_name):
+    def _q_annee(self, field_name):
         if not self.annee:
             return Q()
         return Q(**{f"{field_name}__year": self.annee})
 
     @staticmethod
-    def _determiner_nature(code):
+    def _nature(code):
         if not code or not code[0].isdigit():
             return "AUTRE"
         if code.startswith("7"):
@@ -759,30 +1091,38 @@ class BilanComptableGlobal:
             return "CONTRIBUTION_CHARGE"
         return "AUTRE"
 
-    def _init_comptes_map(self):
+    def _init_comptes(self):
         comptes = {}
-        for acc in Account.objects.all().order_by("code"):
+        qs = Account.objects.only(
+            "id", "code", "label", "simple_label", "help_text", "direction", "is_active"
+        ).order_by("code")
+        for acc in qs:
             comptes[acc.code] = {
                 "account_id": acc.id,
                 "code": acc.code,
                 "label": acc.label,
+                "simple_label": acc.simple_label or acc.label,
                 "help_text": acc.help_text,
                 "classe": acc.code[0] if acc.code and acc.code[0].isdigit() else "",
-                "nature": self._determiner_nature(acc.code),
-                "total_transactions": Decimal("0.00"),
-                "total_factures_recues": Decimal("0.00"),
-                "total_factures_emises": Decimal("0.00"),
-                "total_ndf": Decimal("0.00"),
-                "total_defraiements": Decimal("0.00"),
-                "total_recus_fiscaux": Decimal("0.00"),
-                "total_general": Decimal("0.00"),
+                "nature": self._nature(acc.code),
+                "total_transactions": self.ZERO,
+                "total_factures_recues": self.ZERO,
+                "total_factures_emises": self.ZERO,
+                "total_ndf": self.ZERO,
+                "total_defraiements": self.ZERO,
+                "total_recus_fiscaux": self.ZERO,
+                "total_general": self.ZERO,
             }
         return comptes
 
-    def _get_or_create_entry(self, comptes, code, label=None, simple_label=None, account_id=None):
+    def _entry(self, comptes, code, label=None, simple_label=None, account_id=None):
         key = code or "NON_VENTILE"
         if key not in comptes:
-            default_label = "Non ventilé (sans compte PCG)" if key == "NON_VENTILE" else (label or "Compte inconnu")
+            default_label = (
+                "Non ventilé (sans compte PCG)"
+                if key == "NON_VENTILE"
+                else (label or "Compte inconnu")
+            )
             comptes[key] = {
                 "account_id": account_id,
                 "code": key,
@@ -790,226 +1130,295 @@ class BilanComptableGlobal:
                 "simple_label": simple_label or default_label,
                 "help_text": "",
                 "classe": key[0] if key and key[0].isdigit() else "",
-                "nature": self._determiner_nature(key),
-                "total_transactions": Decimal("0.00"),
-                "total_factures_recues": Decimal("0.00"),
-                "total_factures_emises": Decimal("0.00"),
-                "total_ndf": Decimal("0.00"),
-                "total_defraiements": Decimal("0.00"),
-                "total_recus_fiscaux": Decimal("0.00"),
-                "total_general": Decimal("0.00"),
+                "nature": self._nature(key),
+                "total_transactions": self.ZERO,
+                "total_factures_recues": self.ZERO,
+                "total_factures_emises": self.ZERO,
+                "total_ndf": self.ZERO,
+                "total_defraiements": self.ZERO,
+                "total_recus_fiscaux": self.ZERO,
+                "total_general": self.ZERO,
             }
         return comptes[key]
 
     def agreger_par_compte(self):
-        """Consolide toutes les sources comptables du cercle par code de compte PCG."""
         from defraiement.models import NoteDeFrais, Reunion
+        comptes = self._init_comptes()
+        acc_vals = ("account_id", "account__code", "account__label", "account__simple_label")
 
-        comptes = self._init_comptes_map()
-        account_fields = ("account_id", "account__code", "account__label", "account__simple_label")
+        if not self.budget_ids and not self.projet_ids:
+            return {}
 
-        # 1. Transactions directes (hors transferts inter-budgets)
-        tx_qs = (
-            Transaction.objects.filter(self._filtre_annee("date"), budget__projet__asso=self.budget_cercle.cercle.asso,  budget_id__in=self.budget_ids)
-            .exclude(type_transaction="TRANSFERT")
-            .values(*account_fields)
-            .annotate(total=Sum("montant"))
-        )
-        for row in tx_qs:
-            entry = self._get_or_create_entry(
-                comptes,
-                row["account__code"],
-                row["account__label"],
-                row["account__simple_label"],
-                row["account_id"],
-            )
-            entry["total_transactions"] += self._to_decimal(row["total"])
-
-        # 2. Factures reçues (hors annulées)
-        fr_qs = (
-            FactureRecue.objects.filter(self._filtre_annee("date_echeance"), asso=self.budget_cercle.cercle.asso, projet_id__in=self.projet_ids)
-            .exclude(statut=FactureRecueStatus.ANNULEE)
-            .values(*account_fields)
-            .annotate(total=Sum("montant"))
-        )
-        for row in fr_qs:
-            entry = self._get_or_create_entry(
-                comptes,
-                row["account__code"],
-                row["account__label"],
-                row["account__simple_label"],
-                row["account_id"],
-            )
-            entry["total_factures_recues"] += self._to_decimal(row["total"])
-
-        # 3. Lignes de factures émises (hors brouillons et refusées)
-        fi_qs = (
-            FactureItem.objects.filter(
-                self._filtre_annee("facture__date_echeance"),
-                facture__asso_info__asso=self.budget_cercle.cercle.asso,
-                facture__projet_id__in=self.projet_ids,
-            )
-            .exclude(facture__status__in=[DocumentStatus.DRAFT, DocumentStatus.REJECTED])
-            .values(*account_fields)
-            .annotate(total=Sum(F("quantity") * F("unit_price")))
-        )
-        for row in fi_qs:
-            entry = self._get_or_create_entry(
-                comptes,
-                row["account__code"],
-                row["account__label"],
-                row["account__simple_label"],
-                row["account_id"],
-            )
-            entry["total_factures_emises"] += self._to_decimal(row["total"])
-
-        # 4. Notes de frais (uniquement sur les projets ayant un budget_global_projet)
-        projets_globaux_ids = list(self.budgets_globaux_par_projet.keys())
-        if projets_globaux_ids:
-            ndf_qs = (
-                NoteDeFrais.objects.filter(
-                    self._filtre_annee("date_note"),
-                    asso=self.budget_cercle.cercle.asso,
-                    projet_id__in=projets_globaux_ids,
-                )
-                .values(*account_fields)
+        # 1. Transactions directes (hors transferts)
+        if self.budget_ids:
+            tx_rows = (
+                Transaction.objects.filter(self._q_annee("date"), budget_id__in=self.budget_ids)
+                .exclude(type_transaction="TRANSFERT")
+                .values(*acc_vals)
                 .annotate(total=Sum("montant"))
             )
-            for row in ndf_qs:
-                entry = self._get_or_create_entry(
-                    comptes,
-                    row["account__code"],
-                    row["account__label"],
-                    row["account__simple_label"],
-                    row["account_id"],
+            for r in tx_rows:
+                e = self._entry(
+                    comptes, r["account__code"], r["account__label"], r["account__simple_label"], r["account_id"]
                 )
-                entry["total_ndf"] += self._to_decimal(row["total"])
+                e["total_transactions"] += self._d(r["total"])
 
-            # 5. Défraiements kilométriques (agrégés par projet et compte, multipliés par coef_km)
-            km_qs = (
-                Reunion.objects.filter(
-                    self._filtre_annee("start_time"),
-                    asso=self.budget_cercle.cercle.asso,
-                    projet_id__in=projets_globaux_ids,
+        if self.projet_ids:
+            # 2. Factures reçues (hors annulées)
+            fr_rows = (
+                FactureRecue.objects.filter(self._q_annee("date_echeance"), projet_id__in=self.projet_ids)
+                .exclude(statut=FactureRecueStatus.ANNULEE)
+                .values(*acc_vals)
+                .annotate(total=Sum("montant"))
+            )
+            for r in fr_rows:
+                e = self._entry(
+                    comptes, r["account__code"], r["account__label"], r["account__simple_label"], r["account_id"]
                 )
-                .values("projet_id", *account_fields)
+                e["total_factures_recues"] += self._d(r["total"])
+
+            # 3. Factures émises via FactureItem (hors DRAFT / REJECTED)
+            fi_rows = (
+                FactureItem.objects.filter(
+                    self._q_annee("facture__date_echeance"),
+                    facture__projet_id__in=self.projet_ids,
+                )
+                .exclude(facture__status__in=[DocumentStatus.DRAFT, DocumentStatus.REJECTED])
+                .values(*acc_vals)
+                .annotate(total=Sum(F("quantity") * F("unit_price")))
+            )
+            for r in fi_rows:
+                e = self._entry(
+                    comptes, r["account__code"], r["account__label"], r["account__simple_label"], r["account_id"]
+                )
+                e["total_factures_emises"] += self._d(r["total"])
+
+        # 4 & 5. NDF et Défraiements km uniquement sur budgets globaux projet
+        projets_globaux_ids = list(self.budgets_globaux_par_projet.keys())
+        if projets_globaux_ids:
+            ndf_rows = (
+                NoteDeFrais.objects.filter(self._q_annee("date_note"), projet_id__in=projets_globaux_ids)
+                .values(*acc_vals)
+                .annotate(total=Sum("montant"))
+            )
+            for r in ndf_rows:
+                e = self._entry(
+                    comptes, r["account__code"], r["account__label"], r["account__simple_label"], r["account_id"]
+                )
+                e["total_ndf"] += self._d(r["total"])
+
+            km_rows = (
+                Reunion.objects.filter(self._q_annee("start_time"), projet_id__in=projets_globaux_ids)
+                .values("projet_id", *acc_vals)
                 .annotate(total_km=Sum("distance_km"))
             )
-            for row in km_qs:
-                bp = self.budgets_globaux_par_projet.get(row["projet_id"])
+            for r in km_rows:
+                bp = self.budgets_globaux_par_projet.get(r["projet_id"])
                 if not bp:
                     continue
-                montant_km = (
-                    self._to_decimal(row["total_km"]) * self._to_decimal(bp.coef_km)
-                ).quantize(Decimal("0.01"))
-                code = row["account__code"] or "625"
-                entry = self._get_or_create_entry(
+                montant_km = (self._d(r["total_km"]) * self._d(bp.coef_km)).quantize(Decimal("0.01"))
+                code = r["account__code"] or "625"
+                e = self._entry(
                     comptes,
                     code,
-                    row["account__label"] or "Déplacements, missions et réceptions",
-                    row["account__simple_label"],
-                    row["account_id"],
+                    r["account__label"] or "Déplacements, missions et réceptions",
+                    r["account__simple_label"],
+                    r["account_id"],
                 )
-                entry["total_defraiements"] += montant_km
+                e["total_defraiements"] += montant_km
 
-        # 6. Optionnel : Reçus fiscaux rattachés aux associations des projets du cercle
-        if self.inclure_recus_fiscaux:
+        # 6. Optionnel : Reçus fiscaux
+        if self.inclure_recus_fiscaux and self.budgets_projets:
             asso_ids = list({
-                bp.projet.asso_id
-                for bp in self.budgets_projets
-                if bp.projet_id and bp.projet.asso_id
+                bp.projet.asso_id for bp in self.budgets_projets if bp.projet_id and bp.projet.asso_id
             })
             if asso_ids:
-                rf_qs = (
-                    RecuFiscal.objects.filter(
-                        self._filtre_annee("date"),
-                        asso_id__in=asso_ids,
-                    )
-                    .values(*account_fields)
+                rf_rows = (
+                    RecuFiscal.objects.filter(self._q_annee("date"), asso_id__in=asso_ids)
+                    .values(*acc_vals)
                     .annotate(total=Sum("montant"))
                 )
-                for row in rf_qs:
-                    entry = self._get_or_create_entry(
-                        comptes,
-                        row["account__code"],
-                        row["account__label"],
-                        row["account__simple_label"],
-                        row["account_id"],
+                for r in rf_rows:
+                    e = self._entry(
+                        comptes, r["account__code"], r["account__label"], r["account__simple_label"], r["account_id"]
                     )
-                    entry["total_recus_fiscaux"] += self._to_decimal(row["total"])
+                    e["total_recus_fiscaux"] += self._d(r["total"])
 
-        # Calcul des totaux par ligne et tri par code PCG (NON_VENTILE en dernier)
         resultat = {}
-        sorted_codes = sorted(comptes.keys(), key=lambda c: (c == "NON_VENTILE", c))
-        for code in sorted_codes:
-            entry = comptes[code]
-            entry["total_general"] = (
-                entry["total_transactions"]
-                + entry["total_factures_recues"]
-                + entry["total_factures_emises"]
-                + entry["total_ndf"]
-                + entry["total_defraiements"]
-                + entry["total_recus_fiscaux"]
+        for code in sorted(comptes.keys(), key=lambda c: (c == "NON_VENTILE", c)):
+            e = comptes[code]
+            e["total_general"] = (
+                e["total_transactions"]
+                + e["total_factures_recues"]
+                + e["total_factures_emises"]
+                + e["total_ndf"]
+                + e["total_defraiements"]
+                + e["total_recus_fiscaux"]
             )
-            if code != "NON_VENTILE" or entry["total_general"] != Decimal("0.00"):
-                resultat[code] = entry
+            if code != "NON_VENTILE" or e["total_general"] != self.ZERO:
+                resultat[code] = e
 
         return resultat
 
-    def _calculer_transferts_cercle(self):
-        """Calcule les transferts sortants/entrants du cercle (solde net = 0 si tous internes au cercle)."""
-        filtres = self._filtre_annee("date")
-        emis = (
-            Transaction.objects.filter(filtres, budget__projet__asso=self.budget_cercle.cercle.asso, type_transaction="TRANSFERT", budget_id__in=self.budget_ids)
-            .aggregate(total=Sum("montant"))["total"]
-        )
-        recus = (
-            Transaction.objects.filter(filtres, budget__projet__asso=self.budget_cercle.cercle.asso, type_transaction="TRANSFERT", budget_destination_id__in=self.budget_ids)
-            .aggregate(total=Sum("montant"))["total"]
-        )
-        emis_dec = self._to_decimal(emis)
-        recus_dec = self._to_decimal(recus)
+    def _agregats_par_budget_et_projet(self):
+        """Pré-calcule en SQL les montants par budget et par projet pour éviter les appels répétés."""
+        from defraiement.models import NoteDeFrais, Reunion
+        tx_recettes = {}
+        tx_depenses = {}
+        tx_emis = {}
+        tx_recus = {}
+
+        if self.budget_ids:
+            for r in (
+                Transaction.objects.filter(self._q_annee("date"), budget_id__in=self.budget_ids)
+                .values("budget_id", "type_transaction")
+                .annotate(total=Sum("montant"))
+            ):
+                bid = r["budget_id"]
+                val = self._d(r["total"])
+                tt = r["type_transaction"]
+                if tt == "RECETTE":
+                    tx_recettes[bid] = tx_recettes.get(bid, self.ZERO) + val
+                elif tt == "DEPENSE":
+                    tx_depenses[bid] = tx_depenses.get(bid, self.ZERO) + val
+                elif tt == "TRANSFERT":
+                    tx_emis[bid] = tx_emis.get(bid, self.ZERO) + val
+
+            for r in (
+                Transaction.objects.filter(self._q_annee("date"), budget_destination_id__in=self.budget_ids)
+                .filter(type_transaction="TRANSFERT")
+                .values("budget_destination_id")
+                .annotate(total=Sum("montant"))
+            ):
+                bid = r["budget_destination_id"]
+                tx_recus[bid] = tx_recus.get(bid, self.ZERO) + self._d(r["total"])
+
+        fr_total = {}
+        fr_nonpayees = {}
+        fe_total = {}
+        fe_nonpayees = {}
+
+        if self.projet_ids:
+            for r in (
+                FactureRecue.objects.filter(self._q_annee("date_echeance"), projet_id__in=self.projet_ids)
+                .exclude(statut=FactureRecueStatus.ANNULEE)
+                .values("projet_id", "statut")
+                .annotate(total=Sum("montant"))
+            ):
+                pid = r["projet_id"]
+                val = self._d(r["total"])
+                fr_total[pid] = fr_total.get(pid, self.ZERO) + val
+                if r["statut"] == FactureRecueStatus.RECUE:
+                    fr_nonpayees[pid] = fr_nonpayees.get(pid, self.ZERO) + val
+
+            for r in (
+                FactureItem.objects.filter(
+                    self._q_annee("facture__date_echeance"),
+                    facture__projet_id__in=self.projet_ids,
+                )
+                .exclude(facture__status__in=[DocumentStatus.DRAFT, DocumentStatus.REJECTED])
+                .values("facture__projet_id", "facture__status")
+                .annotate(total=Sum(F("quantity") * F("unit_price")))
+            ):
+                pid = r["facture__projet_id"]
+                val = self._d(r["total"])
+                fe_total[pid] = fe_total.get(pid, self.ZERO) + val
+                if r["facture__status"] != DocumentStatus.PAID:
+                    fe_nonpayees[pid] = fe_nonpayees.get(pid, self.ZERO) + val
+
+        ndf_by_projet = {}
+        km_by_projet = {}
+        projets_globaux_ids = list(self.budgets_globaux_par_projet.keys())
+
+        if projets_globaux_ids:
+            for r in (
+                NoteDeFrais.objects.filter(self._q_annee("date_note"), projet_id__in=projets_globaux_ids)
+                .values("projet_id")
+                .annotate(total=Sum("montant"))
+            ):
+                ndf_by_projet[r["projet_id"]] = self._d(r["total"])
+
+            for r in (
+                Reunion.objects.filter(self._q_annee("start_time"), projet_id__in=projets_globaux_ids)
+                .values("projet_id")
+                .annotate(total_km=Sum("distance_km"))
+            ):
+                pid = r["projet_id"]
+                bp = self.budgets_globaux_par_projet.get(pid)
+                if bp:
+                    km_by_projet[pid] = (self._d(r["total_km"]) * self._d(bp.coef_km)).quantize(Decimal("0.01"))
+
         return {
-            "transferts_emis": emis_dec,
-            "transferts_recus": recus_dec,
-            "transferts_nets": recus_dec - emis_dec,
+            "tx_recettes": tx_recettes,
+            "tx_depenses": tx_depenses,
+            "tx_emis": tx_emis,
+            "tx_recus": tx_recus,
+            "fr_total": fr_total,
+            "fr_nonpayees": fr_nonpayees,
+            "fe_total": fe_total,
+            "fe_nonpayees": fe_nonpayees,
+            "ndf_by_projet": ndf_by_projet,
+            "km_by_projet": km_by_projet,
         }
 
     def get_bilan_global(self):
-        """Retourne le bilan consolidé complet du BudgetCercle."""
         comptes = self.agreger_par_compte()
-        transferts = self._calculer_transferts_cercle()
+        agg = self._agregats_par_budget_et_projet()
 
         total_produits = sum(
             (c["total_general"] for c in comptes.values() if c["nature"] == "PRODUIT"),
-            Decimal("0.00"),
+            self.ZERO,
         )
         total_charges = sum(
             (c["total_general"] for c in comptes.values() if c["nature"] == "CHARGE"),
-            Decimal("0.00"),
+            self.ZERO,
         )
         total_contributions_86 = sum(
             (c["total_general"] for c in comptes.values() if c["nature"] == "CONTRIBUTION_CHARGE"),
-            Decimal("0.00"),
+            self.ZERO,
         )
         total_contributions_87 = sum(
             (c["total_general"] for c in comptes.values() if c["nature"] == "CONTRIBUTION_PRODUIT"),
-            Decimal("0.00"),
+            self.ZERO,
         )
         total_non_ventile = (
-            comptes["NON_VENTILE"]["total_general"] if "NON_VENTILE" in comptes else Decimal("0.00")
+            comptes["NON_VENTILE"]["total_general"] if "NON_VENTILE" in comptes else self.ZERO
         )
 
-        # Détail par budget de projet
         detail_budgets = []
-        total_recettes_nonpayees = Decimal("0.00")
-        total_depenses_nonpayees = Decimal("0.00")
+        total_recettes_nonpayees = self.ZERO
+        total_depenses_nonpayees = self.ZERO
+        total_transferts_emis = self.ZERO
+        total_transferts_recus = self.ZERO
 
         for bp in self.budgets_projets:
-            rec = self._to_decimal(bp.total_recettes(self.annee))
-            dep = self._to_decimal(bp.total_depenses(self.annee))
-            rec_np = self._to_decimal(bp.total_recettes_nonpayees(self.annee))
-            dep_np = self._to_decimal(bp.total_depenses_nonpayees(self.annee))
+            bid = bp.id
+            pid = bp.projet_id
+
+            t_emis = agg["tx_emis"].get(bid, self.ZERO)
+            t_recus = agg["tx_recus"].get(bid, self.ZERO)
+            total_transferts_emis += t_emis
+            total_transferts_recus += t_recus
+
+            rec = (
+                agg["tx_recettes"].get(bid, self.ZERO)
+                + t_recus
+                + agg["fe_total"].get(pid, self.ZERO)
+            )
+
+            ndf_val = agg["ndf_by_projet"].get(pid, self.ZERO) if bp.budget_global_projet else self.ZERO
+            km_val = agg["km_by_projet"].get(pid, self.ZERO) if bp.budget_global_projet else self.ZERO
+
+            dep = (
+                agg["tx_depenses"].get(bid, self.ZERO)
+                + t_emis
+                + agg["fr_total"].get(pid, self.ZERO)
+                + ndf_val
+                + km_val
+            )
+
+            rec_np = agg["fe_nonpayees"].get(pid, self.ZERO)
+            dep_np = agg["fr_nonpayees"].get(pid, self.ZERO)
 
             total_recettes_nonpayees += rec_np
             total_depenses_nonpayees += dep_np
@@ -1036,7 +1445,9 @@ class BilanComptableGlobal:
                 "non_ventile": total_non_ventile,
                 "recettes_nonpayees": total_recettes_nonpayees,
                 "depenses_nonpayees": total_depenses_nonpayees,
-                **transferts,
+                "transferts_emis": total_transferts_emis,
+                "transferts_recus": total_transferts_recus,
+                "transferts_nets": total_transferts_recus - total_transferts_emis,
             },
             "par_budget_projet": detail_budgets,
         }

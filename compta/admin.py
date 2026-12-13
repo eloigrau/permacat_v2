@@ -233,7 +233,7 @@ class FactureAdmin(admin.ModelAdmin):
     list_filter = ("document_type", "status", "is_archived", "projet__asso", "date_echeance")
     search_fields = ("number", "client__name", "client__code_client", "projet__titre")
     date_hierarchy = "date_echeance"
-    list_select_related = ("client", "projet", "asso_info", "asso")
+    list_select_related = ("client", "projet", "asso_info")
     inlines = [FactureItemInline]
 
     @admin.display(description="Total TTC", ordering="id")

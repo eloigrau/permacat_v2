@@ -21,6 +21,8 @@ from django.views.generic import ListView, DetailView, CreateView, UpdateView, D
 from django.contrib import messages
 from django.db import transaction, models
 from .models import Facture, DocumentStatus, DocumentType, FactureItem
+import csv
+
 # -----------------------
 @login_required
 def tableau_de_bord(request):
@@ -839,3 +841,120 @@ def bilan_global_view(request, budget_cercle_id):
     return render(request, "compta/bilan_global.html", context)
 
 
+from .models import BilanTousCercles
+
+
+
+def _parse_annee(request):
+    annee_raw = request.GET.get("annee")
+    if annee_raw and annee_raw.isdigit():
+        return int(annee_raw)
+    return None
+
+
+def bilan_tous_cercles_view(request):
+    annee_raw = request.GET.get("annee")
+    annee = int(annee_raw) if annee_raw and annee_raw.isdigit() else None
+
+    bilan = BilanTousCercles(annee=annee).get_bilan()
+    context = {
+        "annee": bilan["annee"],
+        "nb_cercles": bilan["nb_cercles"],
+        "par_cercle": bilan["par_cercle"],
+        "par_compte": bilan["par_compte"].values(),
+        "totaux": bilan["totaux"],
+    }
+    return render(request, "compta/bilan_tous_cercles.html", context)
+
+
+def export_bilan_tous_cercles_csv(request):
+    """Exporte en CSV le bilan global de tous les cercles : section Par cercle puis Par compte PCG."""
+    annee = _parse_annee(request)
+    bilan = BilanTousCercles(annee=annee).get_bilan()
+
+    suffixe_annee = f"_{annee}" if annee else "_toutes_annees"
+    filename = f"bilan_tous_cercles{suffixe_annee}.csv"
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    # BOM UTF-8 pour une ouverture directe propre dans Excel
+    response.write("\ufeff")
+
+    writer = csv.writer(response, delimiter=";", lineterminator="\n")
+
+    # En-tête général
+    writer.writerow(["BILAN GLOBAL - TOUS LES CERCLES"])
+    writer.writerow(["Exercice", annee if annee else "Toutes années"])
+    writer.writerow(["Nombre de cercles", bilan["nb_cercles"]])
+    writer.writerow(["Total Recettes (Classe 7)", f"{bilan['totaux']['total_recettes']:.2f}"])
+    writer.writerow(["Total Dépenses (Classe 6)", f"{bilan['totaux']['total_depenses']:.2f}"])
+    writer.writerow(["Résultat net", f"{bilan['totaux']['resultat_net']:.2f}"])
+    writer.writerow(["Contributions volontaires 86", f"{bilan['totaux']['contributions_volontaires_86']:.2f}"])
+    writer.writerow(["Contributions volontaires 87", f"{bilan['totaux']['contributions_volontaires_87']:.2f}"])
+    writer.writerow(["Non ventilé", f"{bilan['totaux']['non_ventile']:.2f}"])
+    writer.writerow([])
+
+    # Section 1 : Détail par cercle
+    writer.writerow(["DETAIL PAR CERCLE"])
+    writer.writerow([
+        "Budget Cercle",
+        "Cercle",
+        "Recettes",
+        "Factures émises",
+        "Dépenses",
+        "Factures reçues",
+        "Solde",
+        "Transferts émis",
+        "Transferts reçus",
+        "Recettes non payées",
+        "Dépenses non payées",
+    ])
+    for item in bilan["par_cercle"]:
+        t = item["totaux"]
+        writer.writerow([
+            item["budget_cercle"].titre,
+            str(item["cercle"]) if item["cercle"] else "",
+            f"{t['total_recettes']:.2f}",
+            f"{t['factures_emises']:.2f}",
+            f"{t['total_depenses']:.2f}",
+            f"{t['factures_recues']:.2f}",
+            f"{t['resultat_net']:.2f}",
+            f"{t['transferts_emis']:.2f}",
+            f"{t['transferts_recus']:.2f}",
+            f"{t['recettes_nonpayees']:.2f}",
+            f"{t['depenses_nonpayees']:.2f}",
+        ])
+    writer.writerow([])
+
+    # Section 2 : Consolidation par compte PCG
+    writer.writerow(["CONSOLIDATION PAR COMPTE PCG"])
+    writer.writerow([
+        "Code PCG",
+        "Libellé simplifié",
+        "Libellé officiel PCG",
+        "Nature",
+        "Transactions",
+        "Factures reçues",
+        "Factures émises",
+        "Notes de frais",
+        "Défraiements km",
+        "Reçus fiscaux",
+        "Total général",
+    ])
+
+    for ligne in bilan["par_compte"].values():
+        writer.writerow([
+            ligne["code"],
+            ligne["simple_label"],
+            ligne["label"],
+            ligne["nature"],
+            f"{ligne['total_transactions']:.2f}",
+            f"{ligne['total_factures_recues']:.2f}",
+            f"{ligne['total_factures_emises']:.2f}",
+            f"{ligne['total_ndf']:.2f}",
+            f"{ligne['total_defraiements']:.2f}",
+            f"{ligne['total_recus_fiscaux']:.2f}",
+            f"{ligne['total_general']:.2f}",
+        ])
+
+    return response

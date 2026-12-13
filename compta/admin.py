@@ -178,11 +178,10 @@ class ClientAdmin(admin.ModelAdmin):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ("code_product", "name", "unit_price", "account", "asso")
-    list_filter = ("asso", "account")
-    search_fields = ("code_product", "name", "description", "account__code")
-    list_select_related = ("account", "asso")
-    autocomplete_fields = ("account",)
+    list_display = ("code_product", "name", "unit_price", "asso")
+    list_filter = ("asso",)
+    search_fields = ("code_product", "name", "description")
+    list_select_related = ("asso",)
 
 @admin.register(AssoInfo)
 class AssoInfoAdmin(admin.ModelAdmin):
@@ -195,7 +194,8 @@ class AssoInfoAdmin(admin.ModelAdmin):
 @admin.register(FactureItem)
 class FactureItemAdmin(admin.ModelAdmin):
     model = FactureItem
-    fields = ('product', 'quantity', 'unit_price', 'account')
+    list_display = ("product", 'account', 'total_ht', 'quantity', 'unit_price',)
+    fields = ('product',  'account', 'quantity', 'unit_price',)
 
 
 class FactureItemInline(admin.TabularInline):

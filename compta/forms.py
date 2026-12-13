@@ -130,18 +130,15 @@ class AssoInfoForm(forms.ModelForm):
 class ProductForm(forms.ModelForm):
     class Meta:
         model = Product
-        fields = ['name', 'description', 'unit_price', 'account']
+        fields = ['name', 'description', 'unit_price']
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nom du produit ou service'}),
             'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 3, 'placeholder': 'Description optionnelle'}),
             'unit_price': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'placeholder': '0.00'}),
-            'account': forms.Select(attrs={'class': 'form-select'}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['account'].required = False
-        self.fields['account'].queryset = Account.objects.filter(code__startswith="7").order_by("code")
 
     def save(self, asso=None, commit=True):
         instance = super().save(commit=False)

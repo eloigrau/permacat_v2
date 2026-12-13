@@ -18,6 +18,8 @@ Tableau de Bord - Compta {{request.session.asso_slug | getNomGroupeFromSlug}} |
         <h3>Tableau de Bord - Compta {{request.session.asso_slug | getNomGroupeFromSlug}} </h3>
         <a class="btn btn-success" href="{% url 'compta:operations_globales' %}">
             <i class="fa fa-eye"></i> Par année</a>
+        <a class="btn btn-success" href="{% url 'compta:bilan_tous_cercles' %}">
+            <i class="fa fa-eye"></i> Bilan Global</a>
     </div>
     <div class="col-sm-12 col-md-2 mb-3">
         <a class="btn btn-success" href="{% url 'compta:ajouter_budgetProjet' %}">

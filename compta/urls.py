@@ -76,9 +76,7 @@ path('budget/operations/global/', views.operations_globales_par_annee, name='ope
 
     path('fa-recue/download/<int:pk>/', views.download_facturerecue, name='download_facturerecue'),
 
-path(
-        "cercle/<int:budget_cercle_id>/bilan-global/",
-        views.bilan_global_view,
-        name="bilan_global",
-    ),
+    path("cercle/<int:budget_cercle_id>/bilan-global/", views.bilan_global_view, name="bilan_global", ),
+    path("bilan/tous-cercles/", views.bilan_tous_cercles_view, name="bilan_tous_cercles"),
+    path("bilan/tous-cercles/csv/", views.export_bilan_tous_cercles_csv, name="bilan_tous_cercles_csv"),
 ]

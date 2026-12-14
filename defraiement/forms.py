@@ -36,8 +36,6 @@ class ReunionForm(forms.ModelForm):
 
         #elif self.instance.pk:
         #    self.fields["projet"].choices = ("0", "Global")
-        self.fields['account'].required = False
-        self.fields['account'].queryset = Account.objects.all().order_by("code")
 
     def save(self, userProfile):
         instance = super(ReunionForm, self).save(commit=False)

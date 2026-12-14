@@ -43,12 +43,15 @@ urlpatterns = [
     path(r'<str:asso_slug>/adherents/adherents_modifier_adresse/<int:pk>', login_required(views.AdherentAdresseUpdateView.as_view()), name="adherents_modifier_adresse"),
     path(r'<str:asso_slug>/adherents/supprimer/<int:pk>', login_required(views.AdherentDeleteView.as_view()), name="adherent_supprimer"),
 
-    path(r'<str:asso_slug>/adhesions/', login_required(views.ListeAdhesions.as_view()), name="adhesion_liste"),
+    #path(r'<str:asso_slug>/adhesions/', login_required(views.ListeAdhesions.as_view()), name="adhesion_liste"),
     path(r'<str:asso_slug>/adhesion/creer/<int:adherent_pk>', views.ajouterAdhesion, name="adhesion_creer"),
     path(r'<str:asso_slug>/adhesion/creer/', views.ajouterAdhesion_2, name="adhesion_creer_adherent"),
     path(r'<str:asso_slug>/adhesion/detail/<int:pk>', login_required(views.AdhesionDetailView.as_view()), name="adhesion_detail"),
     path(r'<str:asso_slug>/adhesion/modifier/<int:pk>', login_required(views.AdhesionUpdateView.as_view()), name="adhesion_modifier"),
     path(r'<str:asso_slug>/adhesion/supprimer/<int:pk>', login_required(views.AdhesionDeleteView.as_view()), name="adhesion_supprimer"),
+    path("<str:asso_slug>/adhesions/", views.adhesions_list_view, name="adhesions_list"),
+    path("<str:asso_slug>/adhesions/csv/", views.export_adhesions_csv, name="adhesions_csv"),
+
 
     path(r'<str:asso_slug>/inscriptions/listesInscriptions', login_required(views.ListeInscriptionsMails.as_view()), name="inscriptionMail_liste"),
     path(r'<str:asso_slug>/inscriptions/creer/<int:adherent_pk>', views.creerInscriptionMail_adherent, name="inscriptionMail_adherent"),

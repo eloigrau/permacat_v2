@@ -1,0 +1,153 @@
+{% extends 'base_adherents.html' %}
+{% block header%}
+{% load static %}
+{% load fontawesome_5 %}
+{% endblock %}
+
+{% block title %}Adhésions — {{ asso }}{% endblock %}
+
+{% block subtitle %}
+<div class="row titre_adherents">
+    <div class="col textcenter">
+        <h3>Les adhésions </h3>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col textcenter">
+        <a href="{% url 'adherents:adhesion_creer_adherent' asso_slug=request.session.asso_slug%}">
+            <button type="button" class="btn btn-sm btn-danger">
+                <span class="glyphicon glyphicon-plus"></span>&nbsp;Ajouter une adhésion
+            </button>
+        </a>
+
+    </div>
+</div>
+
+{% endblock %}
+
+
+{% block content %}
+<div class="container my-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+      <h1 class="h3 mb-1">Adhésions — {{ asso }}</h1>
+      <p class="text-muted mb-0">
+        {{ nb_adhesions }} adhésion(s) · Total : <strong>{{ total_montant|floatformat:2 }} €</strong>
+      </p>
+    </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+       <a
+        href="{% url 'adherents:adhesions_csv' asso.id %}{% if annee_selectionnee or moyen_selectionne %}?{% if annee_selectionnee %}annee={{ annee_selectionnee }}{% if moyen_selectionne %}&{% endif %}{% endif %}{% if moyen_selectionne %}moyen={{ moyen_selectionne|urlencode }}{% endif %}{% endif %}"
+        class="btn btn-sm btn-success"
+      >
+        Exporter CSV
+      </a>
+        Exporter CSV
+      </a>
+    </div>
+  </div>
+
+  <!-- Formulaire de filtres -->
+  <div class="card mb-4">
+    <div class="card-body">
+      <form method="get" class="row g-3 align-items-end">
+        <div class="col-sm-6 col-md-4">
+          <label for="id_annee" class="form-label">Année</label>
+          <select id="id_annee" name="annee" class="form-select">
+            <option value="">Toutes les années</option>
+            {% for a in annees_disponibles %}
+              <option value="{{ a }}" {% if annee_selectionnee == a %}selected{% endif %}>{{ a }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-sm-6 col-md-4">
+          <label for="id_moyen" class="form-label">Moyen de paiement</label>
+          <select id="id_moyen" name="moyen" class="form-select">
+            <option value="">Tous les moyens</option>
+            {% for code, libelle in choix_moyen %}
+              <option value="{{ code }}" {% if moyen_selectionne == code %}selected{% endif %}>{{ libelle }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-4 d-flex gap-2">
+          <button type="submit" class="btn btn-primary">Filtrer</button>
+          {% if annee_selectionnee or moyen_selectionne %}
+            <a href="{% url 'adherents:adhesions_list' asso.id %}" class="btn btn-outline-secondary">Réinitialiser</a>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+<!-- Récapitulatif par moyen de paiement -->
+  <div class="row g-3 mb-4">
+    {% for item in totaux_par_moyen %}
+      <div class="col-6 col-md-3">
+        <div class="card h-100 {% if moyen_selectionne == item.code %}border-primary bg-light{% endif %}">
+          <div class="card-body py-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="fw-semibold">{{ item.libelle }}</span>
+              <span class="badge bg-secondary">{{ item.count }}</span>
+            </div>
+            <div class="fs-5 fw-bold">{{ item.total|floatformat:2 }} €</div>
+            <div class="mt-1">
+              <a
+                href="?{% if annee_selectionnee %}annee={{ annee_selectionnee }}&{% endif %}moyen={{ item.code|urlencode }}"
+                class="small text-decoration-none"
+              >
+                Filtrer sur ce moyen
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+  <!-- Tableau des adhésions -->
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-striped table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Date cotisation</th>
+            <th>Adhérent</th>
+            <th>Moyen</th>
+            <th class="text-end">Montant</th>
+            <th>Détail</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for adhesion in adhesions %}
+            <tr>
+              <td class="text-nowrap">{{ adhesion.date_cotisation|date:"d/m/Y" }}</td>
+              <td class="fw-semibold">{{ adhesion.adherent }}</td>
+              <td>
+                <span class="badge bg-secondary">{{ adhesion.get_moyen_display }}</span>
+              </td>
+              <td class="text-end fw-semibold text-nowrap">{{ adhesion.montant }}</td>
+              <td class="text-muted small">{{ adhesion.detail|default:"—" }}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="5" class="text-center text-muted py-4">
+                Aucune adhésion trouvée pour les critères sélectionnés.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+        {% if adhesions %}
+          <tfoot class="table-light fw-bold">
+            <tr>
+              <td colspan="3">Total ({{ nb_adhesions }})</td>
+              <td class="text-end text-nowrap">{{ total_montant|floatformat:2 }} €</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        {% endif %}
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -17,7 +17,7 @@ from .forms import (AdhesionForm, AdherentForm, AdherentChangeForm,  AdherentFor
     InscriptionMail_listeAdherent_Form, InscriptionMailAdherentALsteForm, AdhesionForm_adherent, Comm_adh_form,
     Contact_form, Contact_update_form, ContactContact_form)
 from .models import (Adherent, Adhesion, InscriptionMail, Contact, ContactContact,
-                     ListeDiffusion, Comm_adherent, ProjetPhoning)
+                     ListeDiffusion, Comm_adherent, ProjetPhoning, CHOIX_MOYEN)
 from bourseLibre.models import Adresse, Profil, Asso, Adhesion_asso, LATITUDE_DEFAUT, LONGITUDE_DEFAUT
 from bourseLibre.utils import testIsMembreAsso, testIsMembreAsso_bool, TestMembreAssoMixin, TestBureauAssoMixin, UserPassesTestMixin
 from .filters import AdherentsCarteFilter, ContactCarteFilter
@@ -1273,3 +1273,172 @@ def admin_restaurerAdherents(request, asso_slug):
         return render(request, 'adherents/admin_restaurerAdherents.html', { "msg": m})
 
     return render(request, 'adherents/admin_restaurerAdherents.html', {"form": form, "asso_slug": asso_slug})
+
+import csv
+from decimal import Decimal, InvalidOperation
+from django.db.models.functions import ExtractYear
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, render
+from django.utils.text import slugify
+
+from .models import Adhesion, Asso
+
+def _parse_montant(val):
+    if not val:
+        return Decimal("0.00")
+    cleaned = str(val).replace("€", "").replace(" ", "").replace(",", ".").strip()
+    try:
+        return Decimal(cleaned)
+    except InvalidOperation:
+        return Decimal("0.00")
+
+
+def _filtrer_adhesions(request, asso):
+    """Applique les filtres GET (annee, moyen) sur les adhésions d'une association."""
+    qs = (
+        Adhesion.objects.filter(asso=asso)
+        .select_related("adherent", "asso")
+        .order_by("-date_cotisation", "-id")
+    )
+
+    annee_raw = (request.GET.get("annee") or "").strip()
+    moyen = (request.GET.get("moyen") or "").strip()
+
+    annee = int(annee_raw) if annee_raw.isdigit() else None
+    if annee:
+        qs = qs.filter(date_cotisation__year=annee)
+
+    if moyen:
+        qs = qs.filter(moyen=moyen)
+
+    adhesions = list(qs)
+    total_montant = sum((_parse_montant(a.montant) for a in adhesions), Decimal("0.00"))
+    return adhesions, annee, moyen, total_montant
+
+def _get_choix_moyen():
+    moyen_field = Adhesion._meta.get_field("moyen")
+    return list(
+        getattr(moyen_field, "choices", None)
+        or CHOIX_MOYEN
+    )
+
+
+def _calculer_totaux_par_moyen(adhesions):
+    """Calcule le nombre d'adhésions et le montant total par moyen de paiement."""
+    choix_moyen = _get_choix_moyen()
+    buckets = {
+        code: {
+            "code": code,
+            "libelle": libelle,
+            "count": 0,
+            "total": Decimal("0.00"),
+        }
+        for code, libelle in choix_moyen
+    }
+
+    for adhesion in adhesions:
+        code = adhesion.moyen or ""
+        if code not in buckets:
+            buckets[code] = {
+                "code": code,
+                "libelle": adhesion.get_moyen_display() or code or "Non précisé",
+                "count": 0,
+                "total": Decimal("0.00"),
+            }
+        buckets[code]["count"] += 1
+        buckets[code]["total"] += _parse_montant(adhesion.montant)
+
+    return list(buckets.values())
+
+
+def adhesions_list_view(request, asso_slug):
+    asso = testIsMembreAsso(request, asso_slug)
+    adhesions, annee, moyen, total_montant = _filtrer_adhesions(request, asso)
+
+    annees_disponibles = (
+        Adhesion.objects.filter(asso=asso, date_cotisation__isnull=False)
+        .annotate(annee=ExtractYear("date_cotisation"))
+        .values_list("annee", flat=True)
+        .distinct()
+        .order_by("-annee")
+    )
+
+    choix_moyen = _get_choix_moyen()
+    totaux_par_moyen = _calculer_totaux_par_moyen(adhesions)
+
+    context = {
+        "asso": asso,
+        "adhesions": adhesions,
+        "annees_disponibles": annees_disponibles,
+        "choix_moyen": choix_moyen,
+        "annee_selectionnee": annee,
+        "moyen_selectionne": moyen,
+        "total_montant": total_montant,
+        "nb_adhesions": len(adhesions),
+        "totaux_par_moyen": totaux_par_moyen,
+    }
+    return render(request, "adherents/adhesions_list.html", context)
+
+
+def export_adhesions_csv(request, asso_slug):
+    """Exporte en CSV les adhésions d'une association selon les filtres année et moyen."""
+    asso = testIsMembreAsso(request, asso_slug)
+    adhesions, annee, moyen, total_montant = _filtrer_adhesions(request, asso)
+    totaux_par_moyen = _calculer_totaux_par_moyen(adhesions)
+
+    parts = ["adhesions", slugify(str(asso)) or f"asso_{asso.id}"]
+    if annee:
+        parts.append(str(annee))
+    if moyen:
+        parts.append(slugify(moyen))
+    filename = f"{'_'.join(parts)}.csv"
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response.write("\ufeff")
+
+    writer = csv.writer(response, delimiter=";", lineterminator="\n")
+
+    writer.writerow(["Association", str(asso)])
+    writer.writerow(["Année", annee if annee else "Toutes"])
+    writer.writerow(["Moyen de paiement", moyen if moyen else "Tous"])
+    writer.writerow(["Nombre d'adhésions", len(adhesions)])
+    writer.writerow([])
+
+    # Bloc récapitulatif par moyen de paiement
+    writer.writerow(["RECAPITULATIF PAR MOYEN DE PAIEMENT"])
+    writer.writerow(["Moyen de paiement", "Nombre d'adhésions", "Montant total"])
+    for item in totaux_par_moyen:
+        writer.writerow([
+            item["libelle"],
+            item["count"],
+            f"{item['total']:.2f}",
+        ])
+    writer.writerow(["Total général", len(adhesions), f"{total_montant:.2f}"])
+    writer.writerow([])
+
+    # Détail des adhésions
+    writer.writerow(["DETAIL DES ADHESIONS"])
+    writer.writerow([
+        "Date cotisation",
+        "Adhérent",
+        "Moyen de paiement",
+        "Montant",
+        "Détail",
+    ])
+
+    for adhesion in adhesions:
+        writer.writerow([
+            adhesion.date_cotisation.strftime("%d/%m/%Y") if adhesion.date_cotisation else "",
+            str(adhesion.adherent),
+            adhesion.get_moyen_display(),
+            f"{_parse_montant(adhesion.montant):.2f}",
+            (adhesion.detail or "").replace("\r\n", " ").replace("\n", " ").strip(),
+        ])
+
+    writer.writerow([])
+    writer.writerow(["Total", "", "", f"{total_montant:.2f}", ""])
+
+    return response
+
+

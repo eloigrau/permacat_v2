@@ -166,7 +166,7 @@ class Reunion(models.Model):
         blank=True,
         null=True,
     )
-    distance_km = models.DecimalField(verbose_name=_('distance totale calculée'), decimal_places=2,max_digits=6)
+    distance_km = models.DecimalField(verbose_name=_('distance totale calculée'), decimal_places=2, max_digits=6, null=True, blank=True)
 
     class Meta:
         ordering = ('-date_creation',)

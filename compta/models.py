@@ -551,15 +551,14 @@ class Facture(models.Model):
     def save(self, asso_info=None, doc_type=None, *args, **kwargs):
         if not self.number and asso_info and doc_type:
             self.asso_info = asso_info
-            self.asso = asso_info.asso
             self.document_type = doc_type
             pre_prefixe = "FA" if doc_type == DocumentType.FACTURE else "DEV"
             annee_en_cours = timezone.now().year
-            prefixe = f"{pre_prefixe}-{slugify_pcat_mini(self.asso.nom[:5])}-{annee_en_cours}-"
+            prefixe = f"{pre_prefixe}-{slugify_pcat_mini(self.asso_info.asso.nom[:5])}-{annee_en_cours}-"
 
             with transaction.atomic():
                 derniere = Facture.objects.select_for_update().filter(
-                    asso=self.asso,
+                    asso_info=self.asso_info,
                     number__startswith=prefixe
                 ).order_by('id').last()
 

@@ -282,7 +282,7 @@ class AdresseForm4(forms.ModelForm):
 
     def save(self, *args, **kwargs):
         adresse = super(AdresseForm4, self).save(commit=False)
-        if not adresse.latitude or not adresse.longitude:
+        if not hasattr(adresse, 'latitude') or not hasattr(adresse, 'longitude') or not adresse.latitude or not adresse.longitude:
             adresse.set_latlon_from_adresse()
 
         adresse.save()

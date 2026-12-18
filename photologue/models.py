@@ -166,7 +166,13 @@ size_method_map = {}
 
 
 def get_upload_path_document(instance, filename):
-    name, ext = filename.split('.')
+    try:
+        name, ext = filename.split('.')
+    except:
+        split = filename.split('.')
+        name = split[:-1]
+        ext = split[-1]
+
     file_path = 'documents/{asso}/{annee}/documents/{mois}-{name}.{ext}'.format(
          asso=instance.asso.slug, annee=instance.date_creation.year, mois=instance.date_creation.month, name=name, ext=ext)
     return file_path

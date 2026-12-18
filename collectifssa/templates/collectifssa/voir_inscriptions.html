@@ -12,13 +12,13 @@
 {% block content %}
 
 <nav class="nav nav-tabs justify-content-center">
-    <a class="nav-item nav-link active" href="#msg" data-toggle="tab">Messages</a>
-    <a class="nav-item nav-link " href="#inscriptions" data-toggle="tab">Inscriptions</a>
-    <a class="nav-item nav-link " href="#covoit" data-toggle="tab">Covoiturage</a>
+    <a class="nav-item nav-link {% if active_tab == 'msg' %}active{% endif %}" href="#msg" data-toggle="tab">Messages</a>
+    <a class="nav-item nav-link {% if active_tab == 'inscriptions' %}active{% endif %}" href="#inscriptions" data-toggle="tab">Inscriptions</a>
+    <a class="nav-item nav-link {% if active_tab == 'covoit' %}active{% endif %}" href="#covoit" data-toggle="tab">Covoiturage</a>
 </nav>
 
 <div class="tab-content">
-    <div class="tab-pane fade show active" id="msg">
+    <div class="tab-pane fade {% if active_tab == 'msg' %}show active{% endif %}" id="msg">
         <h4>Messages reçus sur le site</h4>
         <div class="row">
             <div class="col textcenter">
@@ -38,7 +38,6 @@
                         <td>{{msg.email}}</td>
                         <td>{{msg.msg|safe}}</td>
                         <td>{%if msg.commentaire%}<em>{{msg.commentaire|safe}}</em>{% endif %} <a class="btn btn-sm btn-warning textleft" href="{{msg.get_comm_editurl}}?next={{request.get_full_path|urlencode}}" ><i class="fa fa-edit"></i> </a></td>
-
                     </tr>
         {% endfor %}
                         <tr>
@@ -56,8 +55,27 @@
         </div>
     </div>
 
-    <div class="tab-pane fade " id="inscriptions">
-        <h4>Inscriptions sur le site</h4>
+    <div class="tab-pane fade {% if active_tab == 'inscriptions' %}show active{% endif %}" id="inscriptions">
+
+        <!-- Formulaire de filtre par type_atelier -->
+        <form method="get" class="form-inline justify-content-center mb-3">
+            <input type="hidden" name="tab" value="inscriptions">
+            <label for="id_type_atelier" class="mr-2">Type d'atelier :</label>
+            <select id="id_type_atelier" name="type_atelier" class="form-control form-control-sm mr-2" onchange="this.form.submit()">
+                <option value="">Tous les ateliers</option>
+                {% for code, libelle in choix_type_atelier %}
+                    <option value="{{ code }}" {% if type_atelier_filtre == code %}selected{% endif %}>
+                        {{ libelle }}
+                    </option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-sm btn-primary mr-2">Filtrer</button>
+            {% if type_atelier_filtre %}
+                <a href="{{ request.path }}?tab=inscriptions" class="btn btn-sm btn-outline-secondary">Réinitialiser</a>
+            {% endif %}
+        </form>
+
+        <h4 class="textcenter">Inscriptions : {{ listeInscriptions|length }}</h4>
         <div class="row">
             <div class="col textcenter">
                 <table id="tabInscriptions" class="table table-condensed tableprofils table-striped table-middle sortable">
@@ -79,9 +97,13 @@
                         <td>{{msg.msg|safe}}</td>
                         <td>{%if msg.commentaire%}<em>{{msg.commentaire|safe}}</em>{% endif %} <a class="btn btn-sm btn-warning textleft" href="{{msg.get_comm_editurl}}?next={{request.get_full_path|urlencode}}" ><i class="fa fa-edit"></i> </a></td>
                     </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-muted">Aucune inscription pour ce type d'atelier.</td>
+                    </tr>
                 {% endfor %}
                         <tr>
-                            <td colspan="5">
+                            <td colspan="6">
                             <a onclick="copyToClipboard('{%for m in listeInscriptions %} {{m.email}}{% if not forloop.last %}, {% endif%}{%endfor%}')">
                                 <button type="button" class="btn btn-sm btn-primary">
                                     Copier la liste des mails
@@ -95,7 +117,7 @@
         </div>
     </div>
 
-    <div class="tab-pane fade" id="covoit">
+    <div class="tab-pane fade {% if active_tab == 'covoit' %}show active{% endif %}" id="covoit">
         <h4>Inscriptions au covoiturage</h4>
         <div class="row">
             <div class="col textcenter">
@@ -126,101 +148,6 @@
             </div>
         </div>
     </div>
-</div>
-
-
-{% comment %}
-    <div class="tab-pane fade" id="production">
-        {% if dico_ListesProduction %}
-        <div class="row">
-            <div class="col textcenter">
-                <table class="table table-condensed tableprofils table-striped table-middle ²">
-                    <thead>
-                    <tr>
-                        <th>Nom de la liste</th>
-                        <th>Adhérents</th>
-                        <th>-</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {% for nom, adherents in dico_ListesProduction.items %}
-                    <tr>
-                        <td> {{nom}}({{adherents|length}})</td>
-                        <td>
-                            {%for m in adherents %}
-                            {{m}} {% if not forloop.last %}, {% endif%}
-                            {%endfor%}
-                        </td>
-                        <td>
-                            <a onclick="copyToClipboard('{%for m in adherents %} {{m}}{% if not forloop.last %}, {% endif%}{%endfor%}')">
-                                <button type="button" class="btn btn-sm btn-primary">
-                                    Copier la liste des mails
-                                </button>
-                            </a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-
-            </div>
-        </div>
-        {% endif %}
-    </div>
-
-    <div class="tab-pane fade" id="bureau">
-        <div class="row ">
-            <div class="col textcenter">
-
-                <a href="{% url 'adherents:get_csv_listeMails' asso_slug=request.session.asso_slug %}" target="_blank"
-                   rel="noopener noreferrer nofollow">
-                    <button type="button" class="btn btn-sm btn-primary">
-                        &nbsp;Exporter en CSV pour Google
-                    </button>
-                </a>
-                <a class="btn btn-success"
-                   href="{% url 'adherents:inscriptionMail_liste' asso_slug=request.session.asso_slug %}">Gérer la liste
-                    des inscriptions</a></li>
-            </div>
-        </div>
-
-        <hr>
-        <div class="row">
-            <div class="col textcenter">
-                <table class="table table-condensed tableprofils table-striped table-middle ²">
-                    <thead>
-                    <tr>
-                        <th>Nom de la liste</th>
-                        <th>Adhérents</th>
-                        <th></th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {% for nom, adherents in dico_ListesBase.items %}
-                    <tr>
-                        <td> {{nom}}({{adherents|length}})</td>
-                        <td>
-                            {%for m in adherents %}
-                            {{m}} {% if not forloop.last %}, {% endif%}
-                            {%endfor%}
-                        </td>
-                        <td>
-                            <a onclick="copyToClipboard('{%for m in adherents %} {{m}}{% if not forloop.last %}, {% endif%}{%endfor%}')">
-                                <button type="button" class="btn btn-sm btn-primary">
-                                    Copier la liste des mails
-                                </button>
-                            </a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-
-            </div>
-        </div>
-    </div>
-
-    {% endcomment %}
 </div>
 
 {% endblock %}

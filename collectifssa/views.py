@@ -155,7 +155,7 @@ def inscriptionCovoitCLA(request):
     return render(request, 'collectifssa/covoitCLA.html', {"deja_inscrit":deja_inscrit, "msg":msg, "form_captcha": form_captcha, "form": form_covoit })
 
 @login_required
-def voirMessages(request):
+def voirMessages_old(request):
     if not request.user.adherent_ssa:
         return HttpResponseForbidden()
 
@@ -165,6 +165,39 @@ def voirMessages(request):
 
     return render(request, 'collectifssa/voir_inscriptions.html', {"listeMessages":listeMessages, "listeInscriptions":listeInscriptions, "listeCovoit":listeCovoit})
 
+@login_required
+def voirMessages(request):
+    if not request.user.adherent_ssa:
+        return HttpResponseForbidden()
+
+    listeMessages = Message_collectifssa.objects.all().order_by('-date', "nom")
+    listeInscriptions = InscriptionCLA.objects.all().order_by('-date', "nom")
+    listeCovoit = Covoit.objects.all().order_by('-date', "nom")
+
+    # Récupération du filtre GET
+    type_atelier_filtre = (request.GET.get('type_atelier') or '').strip()
+    if type_atelier_filtre:
+        listeInscriptions = listeInscriptions.filter(type_atelier=type_atelier_filtre)
+
+    # Liste des choix directement depuis le modèle InscriptionCLA
+    type_atelier_field = InscriptionCLA._meta.get_field('type_atelier')
+    choix_type_atelier = list(type_atelier_field.choices)
+
+    # Onglet actif : ouvre automatiquement "inscriptions" si un filtre est présent
+    active_tab = request.GET.get('tab') or ('inscriptions' if 'type_atelier' in request.GET else 'msg')
+
+    return render(
+        request,
+        'collectifssa/voir_inscriptions.html',
+        {
+            "listeMessages": listeMessages,
+            "listeInscriptions": listeInscriptions,
+            "listeCovoit": listeCovoit,
+            "choix_type_atelier": choix_type_atelier,
+            "type_atelier_filtre": type_atelier_filtre,
+            "active_tab": active_tab,
+        },
+    )
 
 class CommentaireMessage_modifier(UpdateView, ):
     model = Message_collectifssa

@@ -5,7 +5,7 @@ from .models import Message_collectifssa, InscriptionCLA, Covoit
 from local_summernote.widgets import SummernoteWidget
 from .envoi_mail import envoyerMailPermAgora
 
-LIST_EMAIL_SUIVI = ["CollectifSSA.Elne@proton.me ", "eloi.grau@gmail.com"]
+LIST_EMAIL_SUIVI = ["CollectifSSA66@proton.me ", "eloi.grau@gmail.com"]
 
 class ContactForm(forms.ModelForm):
 

@@ -44,7 +44,7 @@ def accueil(request):
             form_contact.save()
             msg2 = "Votre message a bien été envoyé, merci !"
         elif form_contact.errors:
-            msg2 = "<em>Une erreur s'est produite lors de l'envoi du message (%s), veuillez réessayer ou envoyer un mail à CollectifSSA.Elne@proton.me </em>"%form_contact.errors
+            msg2 = "<em>Une erreur s'est produite lors de l'envoi du message (%s), veuillez réessayer ou envoyer un mail à CollectifSSA66@proton.me </em>"%form_contact.errors
 
         # if form_inscriptionCLA.is_valid():
         #     try:

@@ -13,9 +13,15 @@ from bourseLibre.utils import slugify_pcat_mini
 
 
 def get_upload_path(instance, filename):
-    name, ext = filename.split('.')
-    return 'documents/{asso}/compta/{name}.{ext}'.format(
-        asso=instance.asso.slug, name=name, ext=ext
+    splitted = filename.split('.')
+    if len(splitted) == 2:
+        name, ext = splitted[0], splitted[1]
+    elif len(splitted) > 2:
+        name, ext = splitted[:-1], splitted[-1]
+    else:
+        name, ext = splitted, "pdf"
+    return 'documents/{asso}/{annee}/compta/{name}.{ext}'.format(
+        asso=instance.asso.slug, annee=instance.annee.year, name=name, ext=ext
     )
 
 
